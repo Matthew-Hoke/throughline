@@ -65,6 +65,48 @@ read from a commit or from a snapshot of uncommitted work.
 | Commits | Recent commits with their files and lines. Log any of them as a change note to give it a why. |
 | Claude | Propose tasks for a goal, or ask anything about the plan and the code. |
 
+## Install
+
+Claude Code is optional: without it, the board works but the Claude buttons do nothing. Throughline is built and
+tested on Windows.
+
+### VS Code extension: download one file (nothing else needed)
+
+1. Download `throughline-<version>.vsix` from the [latest release](https://github.com/Matthew-Hoke/throughline/releases/latest).
+2. In VS Code, open the Extensions view (Ctrl+Shift+X), click **⋯** at the top, choose **Install from VSIX…** and
+   pick the file.
+3. Open a folder that has a `.throughline/plan.json`. The board opens by itself.
+
+### From the code: extension and desktop app
+
+You need [Node.js](https://nodejs.org) 22 or newer and git.
+
+```
+git clone https://github.com/Matthew-Hoke/throughline.git
+cd throughline
+npm run setup
+```
+
+`npm run setup` builds the extension and installs it in VS Code. If an older version is installed, it replaces it.
+For the desktop app, also run `npm install` once (it downloads Electron), then `npm run app` (or `Throughline.cmd` on
+Windows). Add `-- --project <folder>` to open a project straight away.
+
+## Update
+
+- **Downloaded the .vsix?** Download the newer one from the [latest release](https://github.com/Matthew-Hoke/throughline/releases/latest)
+  and install it the same way. It replaces the old version.
+- **Cloned the code?** Run `npm run update` in the `throughline` folder. It pulls the newest code, then builds and
+  installs the extension again. If it says the dependencies changed, run `npm install` before the desktop app.
+
+After an update, run **Developer: Reload Window** (Ctrl+Shift+P) in any VS Code window that is already open.
+
+## Open a board someone shared
+
+A board is one file, `.throughline/plan.json`, kept in the project's git repo. Clone that repo and open its folder
+in VS Code, or pick it with **Open folder…** in the desktop app. `git pull` gets the latest board. To share your
+changes, commit `.throughline/plan.json` and push. Pull before you edit and push soon after: two people editing the
+board at the same time will get a merge conflict in that file.
+
 ## Try it with the demo
 
 ```
@@ -76,17 +118,14 @@ npm run app -- --project test/.tmp/demo-project
 `make-demo.js` builds "Pocket Pantry", a tiny made-up web app, as a git repo with five commits and a board.
 One task, "Undo a delete", is half done, with five steps. Run it again to start over.
 
-## Install and run
+## Commands
 
-You need [Node.js](https://nodejs.org) 22 or newer and git. Claude Code is optional: without it, the board works
-but the Claude buttons do nothing. Throughline is built and tested on Windows.
-
-| Do | Command (in this folder) |
+| Do | Command (in the `throughline` folder) |
 |---|---|
-| Install (Electron is the only dependency) | `npm install` |
-| Desktop app | `npm run app`, or `Throughline.cmd` on Windows. Add `-- --project <folder>` to open a project. |
-| Build the VS Code extension | `npm run package:vsix`, which writes `dist/throughline-<version>.vsix` |
-| Install it in VS Code | `code --install-extension dist/throughline-<version>.vsix` |
+| Install or reinstall the VS Code extension | `npm run setup` |
+| Get the newest version and reinstall | `npm run update` |
+| Desktop app (after `npm install` once) | `npm run app`, or `Throughline.cmd` on Windows |
+| Only build the extension package | `npm run package:vsix`, which writes `dist/throughline-<version>.vsix` |
 | Tests | `npm test` |
 
 ## No plan yet? Claude makes one
@@ -142,7 +181,7 @@ Throughline talks to Claude in two directions. Both use the Claude Code login yo
 | `mcp/` | MCP server for Claude Code sessions |
 | `skills/` | The rules used to write step prompts, and a lab for testing changes to them |
 | `brain/` | Fixed rules sent with every prompt, plus reference notes (plain markdown; readable as an Obsidian vault) |
-| `tools/` | Command line tools: `board.js`, `make-vsix.js`, `skill-lab.js`, `import-tracker.js` and more |
+| `tools/` | Command line tools: `setup.js`, `board.js`, `make-vsix.js`, `skill-lab.js`, `import-tracker.js` and more |
 | `examples/demo/` | The demo project builder |
 | `test/` | `npm test` |
 
