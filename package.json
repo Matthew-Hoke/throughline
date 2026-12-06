@@ -2,7 +2,7 @@
   "name": "throughline",
   "displayName": "Throughline",
   "description": "Map, plan and track a whole project's workflow: kinds of work, tasks, releases, and every code change with the lines it touched, what changed and why. Connected to Claude.",
-  "version": "0.15.3",
+  "version": "0.16.0",
   "publisher": "local",
   "private": true,
   "license": "MIT",
@@ -74,7 +74,9 @@
   "scripts": {
     "app": "electron app/main.js",
     "test": "node --test \"test/*.test.js\"",
-    "package:vsix": "node tools/make-vsix.js"
+    "package:vsix": "node tools/make-vsix.js",
+    "setup": "node tools/setup.js",
+    "update": "node tools/setup.js --update"
   },
   "devDependencies": {
     "electron": "latest"
