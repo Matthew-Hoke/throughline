@@ -1,0 +1,12 @@
+{
+  "name": "step-prompter",
+  "version": "2.5",
+  "updated": "2026-12-04",
+  "basis": "Claude Code docs Dec 2026, GPT-5 guide Aug 2025, CMU async agents Mar 2026, judge-bias Apr 2026",
+  "target": "claude-code",
+  "wired": "core/claude.js breakdownTask and refineStep",
+  "split": {
+    "from": "2.4",
+    "notes": 15
+  }
+}

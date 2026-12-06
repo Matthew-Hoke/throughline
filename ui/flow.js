@@ -1,0 +1,789 @@
+'use strict';
+// Flow: the board's first view, filling the whole screen.
+//
+// Circles organise everything. Each day (or stage) is a circle, sized by that
+// day's work, its ring filling as tasks get done. Its tasks sit around it as
+// rounded shapes: finished work on the left, work still to do on the right, each
+// curving into the circle. The day circles are chained in order, with release
+// circles in the same chain. A shape's size is its work: real lines added and
+// deleted once done, else the estimate, else a dashed rough guess.
+//
+// The whole plan fits the screen first. Scroll to zoom in where the mouse is,
+// drag to move around, click a circle to zoom into that day, click a shape to
+// open the task over the whole window (ui/steps.js): its steps, its code and
+// its prompts, with the tasks related to it down the left. Drag a shape onto
+// another day's circle to move it there.
+
+window.TLFlow = function createFlow(api) {
+  const { S, call, esc, md, trunc, mix, LABEL, MARK, days, stepShort, stepName, hasSteps, toast, fail, reload, saveUi, refill } = api;
+
+  const C = { bg: '#0B1322', ok: '#5BD68A', warn: '#F2A33A', track: '#22314A' };
+  const HOURS_PER_DAY = 6;
+  const fmt = n => {
+    n = Math.round(n || 0);
+    if (n >= 100000) return `${Math.round(n / 1000)}k`;
+    if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+    return n.toLocaleString();
+  };
+  const fmtH = h => (h == null ? '' : h <= 0 ? '0 h' : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : `${Math.round(h * 10) / 10} h`);
+  const lum = hex => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const plan = () => S.st.plan;
+  const metrics = () => S.st.metrics;
+  const catOf = t => plan().categories.find(c => c.id === t.cat) || { name: t.cat, color: '#9AAAC2' };
+  const dueLabel = t => (hasSteps() ? days(t) : `Due D${t.end}`);
+  const dayName = d => (hasSteps() ? stepShort(d) : `DAY ${d}`);
+  const $v = () => document.getElementById('flow-view');
+  const stepsView = window.TLSteps ? window.TLSteps({ ...api, catOf, fmt, onClose: () => select(null) }) : null;
+  const I = window.TLIcons;
+
+  // The order of work: every unfinished task numbered by when it can and should
+  // be done. A task waits for its links (or the task before it in its kind of
+  // work). Among tasks that are free to start: in progress first, then paused,
+  // then by day, then by kind of work. 1 is what to do next.
+  function workOrder(p) {
+    const ord = (a, b) => a.start - b.start || a.end - b.end || p.tasks.indexOf(a) - p.tasks.indexOf(b);
+    const preds = {};
+    for (const c of p.categories) {
+      const chain = p.tasks.filter(t => t.cat === c.id).sort(ord);
+      chain.forEach((t, i) => { preds[t.id] = t.after && t.after.length ? t.after.slice() : i ? [chain[i - 1].id] : []; });
+    }
+    const open = p.tasks.filter(t => t.status !== 'done');
+    const left = new Set(open.map(t => t.id));
+    const rank = { active: 0, paused: 1, todo: 2 };
+    const catIx = id => p.categories.findIndex(c => c.id === id);
+    const out = {};
+    let n = 0;
+    while (left.size) {
+      const free = open.filter(t => left.has(t.id) && (preds[t.id] || []).every(x => !left.has(x)));
+      const pool = free.length ? free : open.filter(t => left.has(t.id)); // a loop: take the earliest
+      pool.sort((a, b) => rank[a.status] - rank[b.status] || a.start - b.start || catIx(a.cat) - catIx(b.cat) || p.tasks.indexOf(a) - p.tasks.indexOf(b));
+      const t = pool[0];
+      out[t.id] = ++n;
+      left.delete(t.id);
+    }
+    return out;
+  }
+  let ORDER = {};
+
+  // ---------------------------------------------------------------- who is working where
+  // One figure stands for one worker on a task (a terminal window today, a
+  // person later). A task that is in progress with nobody joined still gets
+  // one figure. Each plays while its worker was seen in the last 15 minutes,
+  // sleeps while the task waits, and walks over when it joins. Figures come
+  // in sets of six, so every worker on a task has its own. A finished task
+  // keeps a big mark instead.
+  const Pets = window.TLPets;
+  const LIVE_MS = 15 * 60000;
+  const MAX_PETS = 24, PER_TASK = 6;
+  const petSet = () => (S.ui.pet === 'off' || !Pets ? 'off' : Pets.setOf(S.ui.pet));
+  const lively = t => t.status === 'active'
+    && (Date.now() - Date.parse(t.touchedAt) < LIVE_MS || Date.now() - ((S.lively || {})[t.id] || 0) < LIVE_MS);
+  const workersOf = (p, t) => (p.workers || []).filter(w => w.task === t.id).sort((a, b) => a.n - b.n).slice(0, PER_TASK);
+  function crewOf(p, t) {
+    const ws = workersOf(p, t);
+    if (!ws.length) return [{ key: t.id, who: '', n: 1, live: lively(t) }];
+    return ws.map(w => ({ key: `${t.id}|${w.id}`, who: w.id, n: w.n, name: w.name,
+      live: t.status === 'active' && (Date.now() - Date.parse(w.at) < LIVE_MS || (ws.length === 1 && lively(t))) }));
+  }
+  let petAt = null; // figure key -> where it stands, kept between redraws
+  let petMenuOpen = false;
+  function petsHtml(p, g) {
+    if (petSet() === 'off') { petAt = null; return ''; }
+    const want = p.tasks.filter(t => (t.status === 'active' || t.status === 'paused') && g.shapes[t.id])
+      .sort((a, b) => (ORDER[a.id] || 999) - (ORDER[b.id] || 999));
+    const all = want.flatMap(t => crewOf(p, t).map((c, i) => ({ ...c, t, i }))).slice(0, MAX_PETS);
+    const first = !petAt;
+    const free = Object.entries(petAt || {}).filter(([k]) => !all.some(c => c.key === k)).map(([, at]) => at);
+    const today = g.dayCells.find(c => c.d === clamp(p.today, 1, p.days));
+    const next = {};
+    const out = all.map(c => {
+      const s = g.shapes[c.t.id];
+      const to = { x: Math.round(s.x + s.w + 3), y: Math.round(s.y + s.h - 2), state: c.live ? 'play' : 'sleep' }; // beside the task, feet on its bottom edge
+      next[c.key] = { x: to.x, y: to.y };
+      // where it comes from: where it stood, else a figure whose work just ended, else today's circle
+      let from = petAt && (petAt[c.key] || (c.i === 0 && petAt[c.t.id]));
+      if (!from && !first) {
+        free.sort((a, b) => Math.hypot(a.x - to.x, a.y - to.y) - Math.hypot(b.x - to.x, b.y - to.y));
+        from = free.shift() || (today ? { x: today.cx, y: today.cy } : null);
+      }
+      const moves = from && (Math.abs(from.x - to.x) > 2 || Math.abs(from.y - to.y) > 2);
+      return Pets.html({ kind: Pets.kindFor(petSet(), c.n), task: esc(c.t.id), who: esc(c.who), i: c.i, x: moves ? from.x : to.x, y: moves ? from.y : to.y, state: moves ? 'walk' : to.state, to: moves ? to : null });
+    });
+    petAt = next;
+    return `<div class="fl-pets" aria-hidden="true">${out.join('')}</div>`;
+  }
+  // start the walks after a redraw
+  function settlePets() {
+    const box = $v();
+    if (!box) return;
+    const still = document.documentElement.classList.contains('no-motion') || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    box.querySelectorAll('.pet[data-to]').forEach(el => {
+      const [x, y] = el.dataset.to.split(',').map(Number);
+      const then = el.dataset.then;
+      const dx = x - parseFloat(el.style.left), dy = y - parseFloat(el.style.top);
+      const arrive = () => { el.classList.remove('is-walk', 'flip'); el.classList.add(`is-${then}`); el.style.transition = ''; };
+      el.removeAttribute('data-to');
+      if (still) { el.style.left = `${x}px`; el.style.top = `${y}px`; arrive(); return; }
+      const ms = clamp(Math.hypot(dx, dy) / 0.26, 700, 3200);
+      el.classList.toggle('flip', dx < 0);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        el.style.transition = `left ${ms}ms linear, top ${ms}ms linear`;
+        el.style.left = `${x}px`; el.style.top = `${y}px`;
+        setTimeout(() => { if (el.isConnected) arrive(); }, ms + 40);
+      }));
+    });
+  }
+  // play or sleep, without a redraw (the clock moves on, or a file was just edited)
+  function updatePets() {
+    const box = $v();
+    if (!box || !S.st || !S.st.plan) return;
+    box.querySelectorAll('.pet:not(.is-walk)').forEach(el => {
+      const t = plan().tasks.find(x => x.id === el.dataset.task);
+      if (!t) return;
+      const c = crewOf(plan(), t).find(x => x.who === (el.dataset.who || ''));
+      if (!c) return;
+      el.classList.toggle('is-play', c.live);
+      el.classList.toggle('is-sleep', !c.live);
+    });
+  }
+  setInterval(updatePets, 30000);
+  const ago = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+  const petMenuHtml = () => {
+    if (!Pets) return '';
+    const cur = petSet();
+    const p = plan();
+    const set = (k, label, pic) => `<button class="pm-i${cur === k ? ' on' : ''}" data-fl="pet" data-pet="${k}" aria-pressed="${cur === k}">${pic}<span>${label}</span></button>`;
+    const open = p.tasks.filter(t => t.status !== 'done');
+    const ws = (p.workers || []).slice().sort((a, b) => a.n - b.n);
+    const pick = open.find(t => t.id === S.ui.flowSel) || open.find(t => t.status === 'active') || open[0];
+    return `<div class="fl-hud pm"${petMenuOpen ? '' : ' hidden'} aria-label="Who marks the work">
+      <span class="eyebrow">Who marks the work</span>
+      <div class="pm-grid">${Pets.SET_IDS.map(k => set(k, Pets.SETS[k].name, Pets.art(Pets.SETS[k].kinds[0]))).join('')}${set('off', 'None', '<span class="pm-none">—</span>')}</div>
+      ${cur === 'off' ? '' : `<div class="pm-six" aria-label="The six figures of this set">${Pets.SETS[cur].kinds.map((k, i) => `<span title="${esc(Pets.NAMES[k])}${Pets.SPRITES[k].job ? ` (${Pets.SPRITES[k].job})` : ''}">${Pets.art(k)}<i>${i + 1}</i></span>`).join('')}</div>`}
+      <p>One figure for each window working on a task, up to six a task. It walks over when it joins, plays while it works, sleeps while it waits. A finished task goes dark and keeps a ${cur === 'off' ? 'mark' : Pets.stampName(cur)}.</p>
+      <span class="eyebrow">Working now</span>
+      ${ws.length ? `<ul class="pm-who">${ws.slice(0, 12).map(w => `<li title="${esc(`${w.name} · ${w.task} · seen ${ago(w.at)}`)}">${cur === 'off' ? '<i></i>' : Pets.art(Pets.kindFor(cur, w.n))}<span><b>${w.n}</b>${esc(w.task)}</span><button class="btn ghost sm" data-fl="worker-leave" data-id="${esc(w.id)}" aria-label="Take ${esc(w.name)} off the board">${I.svg('x')}</button></li>`).join('')}</ul>${ws.length > 12 ? `<p class="pm-none-yet">and ${ws.length - 12} more</p>` : ''}`
+        : '<p class="pm-none-yet">No window has joined a task yet. A task in progress shows one figure by itself.</p>'}
+      ${open.length ? `<div class="pm-add"><select class="in" aria-label="Task to put a window on">${open.map(t => `<option value="${esc(t.id)}"${pick && pick.id === t.id ? ' selected' : ''}>${esc(t.id)} ${esc(trunc(t.name, 26))}</option>`).join('')}</select><button class="btn" data-fl="worker-join">Add a window</button></div>` : ''}
+    </div>`;
+  };
+
+  const $vp =() => document.querySelector('#flow-view .fl-viewport');
+  const $stage = () => document.querySelector('#flow-view .fl-stage');
+
+  let geo = null;
+  const cam = { s: 1, tx: 0, ty: 0, root: null, auto: true, fitS: 1, focus: null };
+  let tween = null;
+  let drag = null;
+  let justDragged = false;
+
+  // ---------------------------------------------------------------- layout
+  function layout(p, M, aspect) {
+    const D = p.days;
+    const GAP = 12, SIDE = 70, CELL_GAP = 90, ARC = 96, ROW_GAP = 60, PAD = 70;
+    const order = p.categories.map(c => c.id);
+    const maxSize = Math.max(1, ...p.tasks.map(t => M.byTask[t.id].size));
+    const shapes = {};
+    for (const t of p.tasks) {
+      const k = Math.sqrt(M.byTask[t.id].size / maxSize); // area follows the work
+      const h = Math.round(58 + 72 * k);
+      shapes[t.id] = { t, h, w: Math.round(176 + (h - 58) * 2.2), x: 0, y: 0, cell: null };
+    }
+    const stackH = list => list.reduce((n, t) => n + shapes[t.id].h, 0) + GAP * Math.max(0, list.length - 1);
+    const stackW = list => list.reduce((n, t) => Math.max(n, shapes[t.id].w), 0);
+    const sortTs = list => list.sort((a, b) => order.indexOf(a.cat) - order.indexOf(b.cat) || M.byTask[b.id].size - M.byTask[a.id].size);
+
+    const dayCells = [];
+    for (let d = 1; d <= D; d++) {
+      const ts = p.tasks.filter(t => clamp(t.start, 1, D) === d);
+      const left = sortTs(ts.filter(t => t.status === 'done'));
+      const right = sortTs(ts.filter(t => t.status !== 'done'));
+      dayCells.push({
+        kind: 'day', d, ts, left, right,
+        work: ts.reduce((n, t) => n + M.byTask[t.id].size, 0),
+        done: left.length,
+        added: left.reduce((n, t) => n + M.byTask[t.id].added, 0),
+        removed: left.reduce((n, t) => n + M.byTask[t.id].removed, 0),
+        hoursLeft: right.reduce((n, t) => n + M.byTask[t.id].hoursLeft, 0),
+      });
+    }
+    const maxDay = Math.max(1, ...dayCells.map(c => c.work));
+    for (const c of dayCells) {
+      c.r = c.ts.length ? Math.round(64 + 48 * Math.sqrt(c.work / maxDay)) : 46;
+      c.lw = stackW(c.left); c.rw = stackW(c.right);
+      c.w = (c.lw ? c.lw + SIDE : 0) + 2 * c.r + (c.rw ? SIDE + c.rw : 0);
+      c.h = Math.max(2 * c.r, stackH(c.left), stackH(c.right));
+    }
+    const rels = p.milestones.map(m => {
+      const fed = p.tasks.filter(t => t.feeds === m.id);
+      return {
+        kind: 'rel', m, fed, day: m.day && m.day <= D ? m.day : null,
+        work: fed.reduce((n, t) => n + M.byTask[t.id].size, 0),
+        done: fed.filter(t => t.status === 'done').length,
+        hoursLeft: fed.reduce((n, t) => n + M.byTask[t.id].hoursLeft, 0),
+      };
+    });
+    const maxRel = Math.max(1, ...rels.map(r => r.work));
+    for (const r of rels) { r.r = Math.round(62 + 34 * Math.sqrt(r.work / maxRel)); r.w = r.h = 2 * r.r; }
+
+    // the chain of circles: every day, each release right after its day
+    const seq = [];
+    for (const c of dayCells) { seq.push(c); for (const r of rels.filter(x => x.day === c.d)) seq.push(r); }
+    for (const r of rels.filter(x => !x.day)) seq.push(r);
+
+    // wrap into the number of rows whose overall shape best matches the screen
+    const rowWidth = line => line.reduce((n, c) => n + c.w, 0) + CELL_GAP * (line.length - 1);
+    const total = rowWidth(seq);
+    let best = null;
+    for (let rows = 1; rows <= Math.max(1, Math.ceil(seq.length / 2)); rows++) {
+      const target = total / rows;
+      const lines = [];
+      let cur = [], curW = 0;
+      for (const c of seq) {
+        const add = (cur.length ? CELL_GAP : 0) + c.w;
+        if (cur.length && curW + add > target * 1.04 && lines.length < rows - 1) { lines.push(cur); cur = []; curW = 0; }
+        curW += (cur.length ? CELL_GAP : 0) + c.w;
+        cur.push(c);
+      }
+      if (cur.length) lines.push(cur);
+      const W = Math.max(...lines.map(rowWidth));
+      const H = lines.reduce((n, l) => n + ARC + Math.max(...l.map(c => c.h)), 0) + ROW_GAP * (lines.length - 1);
+      const score = Math.abs(Math.log((W + 2 * PAD) / (H + 2 * PAD) / aspect));
+      if (!best || score < best.score - 1e-9) best = { lines, W, H, score };
+    }
+
+    const rows = [];
+    let y = PAD;
+    for (const line of best.lines) {
+      const rowH = Math.max(...line.map(c => c.h));
+      const mid = y + ARC + rowH / 2;
+      let x = PAD + (best.W - rowWidth(line)) / 2;
+      for (const c of line) {
+        c.x = x; c.row = rows.length; c.top = mid - c.h / 2;
+        if (c.kind === 'day') {
+          c.cx = x + (c.lw ? c.lw + SIDE : 0) + c.r; c.cy = mid;
+          let yy = mid - stackH(c.left) / 2;
+          for (const t of c.left) { const s = shapes[t.id]; s.x = Math.round(x + c.lw - s.w); s.y = Math.round(yy); s.cell = c; s.side = 'left'; yy += s.h + GAP; }
+          yy = mid - stackH(c.right) / 2;
+          for (const t of c.right) { const s = shapes[t.id]; s.x = Math.round(c.cx + c.r + SIDE); s.y = Math.round(yy); s.cell = c; s.side = 'right'; yy += s.h + GAP; }
+        } else { c.cx = x + c.r; c.cy = mid; }
+        x += c.w + CELL_GAP;
+      }
+      rows.push({ top: y, mid, h: rowH });
+      y += ARC + rowH + ROW_GAP;
+    }
+    const W = best.W + 2 * PAD, H = y - ROW_GAP + PAD;
+
+    // spokes: each task curves into its day circle (left = done, right = to do)
+    const spokes = [];
+    for (const c of dayCells) {
+      const spread = (i, n) => (n > 1 ? i / (n - 1) : 0.5);
+      c.left.forEach((t, i) => {
+        const s = shapes[t.id];
+        const a = Math.PI + 0.6 - spread(i, c.left.length) * 1.2;
+        const px = c.cx + c.r * Math.cos(a), py = c.cy + c.r * Math.sin(a);
+        const x1 = s.x + s.w, y1 = s.y + s.h / 2, dx = (px - x1) / 2;
+        spokes.push({ a: t.id, b: `day:${c.d}`, d: `M${x1},${y1} C${x1 + dx},${y1} ${px - dx},${py} ${px},${py}` });
+      });
+      c.right.forEach((t, i) => {
+        const s = shapes[t.id];
+        const a = -0.6 + spread(i, c.right.length) * 1.2;
+        const px = c.cx + c.r * Math.cos(a), py = c.cy + c.r * Math.sin(a);
+        const x2 = s.x, y2 = s.y + s.h / 2, dx = (x2 - px) / 2;
+        spokes.push({ a: t.id, b: `day:${c.d}`, d: `M${px},${py} C${px + dx},${py} ${x2 - dx},${y2} ${x2},${y2}`, out: true });
+      });
+    }
+    // the spine: circle to circle in order, arching over the row (or down to the next row)
+    const spine = [];
+    for (let i = 0; i + 1 < seq.length; i++) {
+      const a = seq[i], b = seq[i + 1];
+      if (a.row === b.row) {
+        const top = rows[a.row].top + 18;
+        spine.push({ d: `M${a.cx},${a.cy - a.r} C${a.cx},${top} ${b.cx},${top} ${b.cx},${b.cy - b.r}` });
+      } else {
+        spine.push({ wrap: true, d: `M${a.cx},${a.cy + a.r} C${a.cx},${a.cy + a.r + 170} ${b.cx},${b.cy - b.r - 170} ${b.cx},${b.cy - b.r}` });
+      }
+    }
+    // order of the work (shown when a shape is pointed at): each kind's tasks
+    // in turn, or explicit "comes after" links
+    const ord = (a, b) => a.start - b.start || a.end - b.end || p.tasks.indexOf(a) - p.tasks.indexOf(b);
+    const chains = [];
+    const link = (from, to, bad) => {
+      const a = shapes[from], b = shapes[to];
+      const x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2;
+      const dx = Math.max(60, Math.abs(x2 - x1) / 2);
+      chains.push({ a: from, b: to, bad, d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}` });
+    };
+    for (const cat of p.categories) {
+      const chain = p.tasks.filter(t => t.cat === cat.id).sort(ord);
+      for (let i = 1; i < chain.length; i++) if (!chain[i].after) link(chain[i - 1].id, chain[i].id, false);
+    }
+    for (const t of p.tasks) for (const a of t.after || []) if (shapes[a] && a !== t.id) link(a, t.id, t.start < shapes[a].t.end && shapes[a].t.status !== 'done');
+    // what feeds each release (shown when the release is pointed at)
+    const feeds = [];
+    for (const r of rels) {
+      for (const t of r.fed) {
+        const s = shapes[t.id];
+        const x1 = s.x + s.w / 2, y1 = s.y + s.h / 2, x2 = r.cx, y2 = r.cy;
+        feeds.push({ a: t.id, b: `rel:${r.m.id}`, d: `M${x1},${y1} C${x1},${(y1 + y2) / 2} ${x2},${(y1 + y2) / 2} ${x2},${y2}` });
+      }
+    }
+    return { W, H, seq, dayCells, rels, rows, shapes, spokes, spine, chains, feeds };
+  }
+
+  // ---------------------------------------------------------------- pieces
+  function shapeHtml(s, M) {
+    const t = s.t, m = M.byTask[t.id];
+    const col = catOf(t).color;
+    // work still to do is light (the lighter, the further from being started); a finished task goes
+    // dark, its kind's colour pulled towards the done green, and carries a big mark
+    const done = t.status === 'done';
+    const fill = done ? mix(mix(col, C.ok, 0.4), C.bg, 0.74) : t.status === 'active' ? mix(col, '#FFFFFF', 0.22) : t.status === 'paused' ? mix(col, '#FFFFFF', 0.42) : mix(col, '#FFFFFF', 0.64);
+    const darkInk = lum(fill) > 0.42;
+    const stamp = done && Pets ? `<i class="fs-stamp" style="color:${mix(fill, darkInk ? '#0A111D' : '#FFFFFF', 0.34)}">${Pets.stamp(petSet())}</i>` : '';
+    let meta;
+    if (m.sizeFrom === 'actual') meta = `<b class="pa">+${fmt(m.added)}</b> <b class="pd">−${fmt(m.removed)}</b> lines`;
+    else if (m.sizeFrom === 'estimate') meta = `est. ${fmt(m.size)} lines`;
+    else meta = `guess ~${fmt(m.size)} lines`;
+    const time = t.status === 'done' ? (m.spent ? `${fmtH(m.spent)} spent` : '') : `≈ ${fmtH(m.hoursLeft)}`;
+    const small = s.h < 70, tall = s.h >= 100;
+    const ord = ORDER[t.id];
+    const title = `${t.id} · ${t.name} · ${LABEL[t.status]}${ord ? ` · number ${ord} in the order of work` : ''} · ${m.size.toLocaleString()} lines (${m.sizeFrom}) · ≈ ${fmt(m.tokens)} tokens${m.steps ? ` · ${m.steps.done}/${m.steps.total} steps done` : ''} · click to open it`;
+    const planning = S.auto && S.auto.running && S.auto.current.includes(t.id);
+    return `<button class="fl-shape st-${t.status}${m.sizeFrom === 'guess' ? ' guess' : ''}${darkInk ? ' dark' : ''}${small ? ' sm' : ''}${tall ? ' tall' : ''}${ord === 1 ? ' next' : ''}${planning ? ' planning' : ''}${S.ui.flowSel === t.id ? ' sel' : ''}"
+      data-id="${esc(t.id)}" title="${esc(title)}" aria-label="${esc(title)}"
+      style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--c:${col};--edge:${done ? mix(col, C.bg, 0.5) : mix(col, '#0A111D', 0.35)};--fill:${fill};--ink:${darkInk ? '#0A111D' : '#F2F6FB'};border-radius:${Math.round(s.h * 0.28)}px">
+      <span class="fs-top">${I.status(t.status)}${I.svg(I.kind(catOf(t)), 'fs-kind')}<span class="fs-id">${esc(t.id)}</span>${ord ? `<span class="fs-ord">${ord === 1 ? 'NEXT' : `#${ord}`}</span>` : ''}</span>
+      <span class="fs-name">${esc(t.name)}</span>
+      ${small ? '' : `<span class="fs-meta">${meta}${time ? ` · ${time}` : ''} · ${esc(dueLabel(t))}</span>`}
+      ${t.subtasks && !small ? `<span class="fs-steps" aria-hidden="true">${t.subtasks.map(x => `<i class="${x.status}"></i>`).join('')}</span>` : ''}
+      ${stamp}
+    </button>`;
+  }
+
+  const ring = (frac, extra = '') => {
+    const circ = 2 * Math.PI * 46;
+    return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="none" stroke="${C.track}" stroke-width="5"/>
+      <circle cx="50" cy="50" r="46" fill="none" stroke="${C.ok}" stroke-width="5" stroke-dasharray="${(frac * circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 50 50)"/>${extra}</svg>`;
+  };
+
+  function dayHtml(c, today) {
+    const isToday = c.d === today;
+    const frac = c.ts.length ? c.done / c.ts.length : 0;
+    const bits = [];
+    if (c.added || c.removed) bits.push(`<b class="pa">+${fmt(c.added)}</b> <b class="pd">−${fmt(c.removed)}</b>`);
+    bits.push(c.hoursLeft ? `≈ ${fmtH(c.hoursLeft)} left` : c.ts.length ? 'all done' : 'no tasks');
+    const label = `${hasSteps() ? `${stepShort(c.d)} ${stepName(c.d)}` : `Day ${c.d}`}: ${c.ts.length} tasks, ${c.done} done. Click to zoom in.`;
+    return `<button class="fl-day${isToday ? ' today' : ''}${c.ts.length ? '' : ' empty'}" data-day="${c.d}" aria-label="${esc(label)}" title="${esc(label)}"
+      style="left:${c.cx - c.r}px;top:${c.cy - c.r}px;width:${2 * c.r}px;height:${2 * c.r}px;--d:${2 * c.r}px">
+      ${ring(frac)}
+      ${isToday ? '<span class="dt">TODAY</span>' : ''}
+      <span class="dl">${esc(dayName(c.d))}</span>
+      ${hasSteps() ? `<span class="ds">${esc(trunc(stepName(c.d), 26))}</span>` : ''}
+      <span class="dn">${c.ts.length} task${c.ts.length === 1 ? '' : 's'} · ${c.done} done</span>
+      <span class="dm">${bits.join(' · ')}</span>
+    </button>`;
+  }
+
+  function relHtml(r) {
+    const frac = r.fed.length ? r.done / r.fed.length : 0;
+    const label = `Release ${r.m.name}, ${r.m.when}: ${r.done} of ${r.fed.length} tasks done.`;
+    return `<button class="fl-rel${r.m.gate ? ' gate' : ''}${frac === 1 && r.fed.length ? ' ready' : ''}" data-rel="${esc(r.m.id)}" aria-label="${esc(label)}" title="${esc(label)}"
+      style="left:${r.cx - r.r}px;top:${r.cy - r.r}px;width:${2 * r.r}px;height:${2 * r.r}px;--d:${2 * r.r}px">
+      ${ring(frac, '<circle cx="50" cy="50" r="39" fill="none" stroke="#4DA3FF" stroke-width="1.5"/>')}
+      <span class="rk">RELEASE</span>
+      <span class="rl">${esc(trunc(r.m.name, 22))}</span>
+      <span class="rw">${esc(trunc(r.m.when || '', 24))}</span>
+      <span class="rn">${r.done}/${r.fed.length} tasks${r.hoursLeft ? ` · ≈ ${fmtH(r.hoursLeft)} left` : ''}</span>
+    </button>`;
+  }
+
+  function stageHtml(p, M, g) {
+    const today = clamp(p.today, 1, p.days);
+    const path = (cls, l) => `<path class="${cls}"${l.a ? ` data-a="${esc(l.a)}"` : ''}${l.b ? ` data-b="${esc(l.b)}"` : ''} d="${l.d}"/>`;
+    return `<div class="fl-stage" style="width:${g.W}px;height:${g.H}px">
+      <svg class="fl-svg" width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}" aria-hidden="true">
+        <defs>
+          <marker id="fl-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#5A7096"/></marker>
+          <marker id="fl-arr-lit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#E6EDF7"/></marker>
+          <marker id="fl-arr-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#F26464"/></marker>
+        </defs>
+        ${g.spine.map(l => path(`fl-spine${l.wrap ? ' wrap' : ''}`, l)).join('')}
+        ${g.spokes.map(l => path(`fl-spoke${l.out ? ' out' : ''}`, l)).join('')}
+        ${g.chains.map(l => path(`fl-chain${l.bad ? ' bad' : ''}`, l)).join('')}
+        ${g.feeds.map(l => path('fl-feed', l)).join('')}
+      </svg>
+      ${g.seq.map(c => (c.kind === 'day' ? dayHtml(c, today) : relHtml(c))).join('')}
+      ${Object.values(g.shapes).map(s => shapeHtml(s, M)).join('')}
+      ${petsHtml(p, g)}
+    </div>`;
+  }
+
+  // steps for every task, written in the background (core/service.js auto.*)
+  function autoHtml() {
+    const a = S.auto;
+    if (!S.st.claude.available || !a) return '';
+    if (a.running) {
+      const total = a.total || (a.done.length + a.failed.length + a.queue.length + a.current.length);
+      return `<span class="fl-chip auto on" title="Claude is writing steps for every unfinished task without them, one at a time. Each task's steps appear as soon as they are written.">${I.svg('sparkle')}<b>Writing steps ${a.done.length + a.failed.length}/${total}</b>${a.current.length ? ` · now ${esc(a.current.join(', '))}` : ''}<button class="btn ghost sm" data-act="auto-stop">Stop</button></span>`;
+    }
+    if (a.left.length) return `<button class="btn claude fl-autobtn" data-act="auto-start" title="Claude writes steps for each unfinished task without them that starts by tomorrow, in the background, one at a time (a few minutes and about $1–2 each). Later tasks get theirs when they come up.">${I.svg('sparkle')} Write steps for ${a.left.length} task${a.left.length === 1 ? '' : 's'} due now</button>`;
+    return `<span class="fl-chip auto">${I.svg('done')} every open task has steps</span>`;
+  }
+  function updateAuto() {
+    const box = $v();
+    if (!box) return;
+    const el = box.querySelector('.fl-auto');
+    if (el) el.innerHTML = autoHtml();
+    const cur = (S.auto && S.auto.running && S.auto.current) || [];
+    box.querySelectorAll('.fl-shape').forEach(sh => sh.classList.toggle('planning', cur.includes(sh.dataset.id)));
+  }
+
+  function hudHtml(p, M) {
+    const t = M.totals, st = S.st.stats;
+    const cl = S.st.claude.available;
+    const kinds = p.categories.filter(c => p.tasks.some(x => x.cat === c.id))
+      .map(c => `<span class="lg-k" style="--c:${c.color}"><i>${I.svg(I.kind(c))}</i>${esc(c.name)}</span>`).join('');
+    const next = p.tasks.filter(x => ORDER[x.id]).sort((a, b) => ORDER[a.id] - ORDER[b.id]).slice(0, 5);
+    return `
+      <div class="fl-hud tl">
+        <div class="fl-ttl"><span class="eyebrow">Flow</span><b>${esc(p.title)}</b></div>
+        <div class="fl-chips">
+          <span class="fl-chip"><b>${st.done} / ${st.total}</b> done</span>
+          <span class="fl-chip">${t.linesDone ? `<b class="pa">+${fmt(t.added)}</b> <b class="pd">−${fmt(t.removed)}</b> lines so far` : `<b>≈ ${fmt(t.doneEst)}</b> lines done (est.)`}</span>
+          <span class="fl-chip"><b>≈ ${fmtH(t.hoursLeft) || '0 h'}</b> left · ${Math.ceil((t.hoursLeft / HOURS_PER_DAY) * 10) / 10} days at ${HOURS_PER_DAY} h</span>
+          <span class="fl-auto">${autoHtml()}</span>
+          ${cl ? `<button class="btn claude" data-fl="estimate-all"${S.busy.estimate ? ' disabled' : ''}>${S.busy.estimate ? 'Claude is estimating…' : t.unestimated || t.guessed ? 'Estimate with Claude' : 'Re-estimate'}</button>` : ''}
+        </div>
+      </div>
+      <div class="fl-hud tr">
+        <button class="btn" data-fl="fit" title="Fit everything on screen (F)">Fit</button>
+        <button class="btn ghost" data-fl="zoom" data-z="-1" aria-label="Zoom out (−)">−</button>
+        <span class="fl-pct">100%</span>
+        <button class="btn ghost" data-fl="zoom" data-z="1" aria-label="Zoom in (+)">+</button>
+        <button class="btn primary" data-act="new-task">Add a task</button>
+      </div>
+      ${next.length ? `<div class="fl-hud nx" aria-label="Next up, in order">
+        <span class="eyebrow">Next up · in order</span>
+        ${next.map(x => `<button class="nx-i" data-fl="select" data-id="${esc(x.id)}" style="--c:${catOf(x).color}" title="${esc(`${x.id} · ${x.name}`)}"><b>${ORDER[x.id]}</b>${I.status(x.status)}${I.svg(I.kind(catOf(x)))}<span>${esc(x.name)}</span></button>`).join('')}
+      </div>` : ''}
+      <div class="fl-hud bl">
+        <div class="lg-kinds">${kinds}</div>
+        <div class="lg-keys lg-st"><span>${I.status('todo')}not started</span><span>${I.status('active')}in progress</span><span>${I.status('paused')}paused</span><span>${I.status('done')}done</span><span><b class="lg-ord">NEXT</b> <b class="lg-ord">#2</b> order of work</span></div>
+        <div class="lg-keys"><span><i class="lg-day"></i>day circle: ring = share done</span><span>◀ done · to do ▶</span><span><i class="lg-guess"></i>dashed = rough guess</span><span><i class="lg-rel"></i>release</span><span>size = lines of work</span></div>
+        <div class="lg-keys lg-pet">${petSet() !== 'off' ? `<span><i class="lg-art">${Pets.art(Pets.kindFor(petSet(), 1))}</i>one for each window · playing = working now · asleep = waiting</span>` : ''}<span><i class="lg-light"></i>light = still to do</span><span><i class="lg-dark">${Pets ? Pets.stamp(petSet()) : ''}</i>dark = finished</span></div>
+      </div>
+      ${petMenuHtml()}
+      <div class="fl-hud br" aria-label="How to move around"><span>${I.svg('zoom')}<b>Scroll</b> zoom</span><span>${I.svg('move')}<b>Drag</b> move</span><span title="Click a task to open it, a circle to zoom into its day">${I.svg('pointer')}<b>Click</b> open</span><span><kbd>F</kbd> fit all</span>${Pets ? `<button class="fl-petbtn" data-fl="pet-menu" aria-haspopup="true" title="Choose who marks the work, and see which windows are on which task">${petSet() === 'off' ? '<span class="pm-none">—</span>' : Pets.art(Pets.kindFor(petSet(), 1))}<b>${petSet() === 'off' ? 'No marker' : Pets.SETS[petSet()].name}</b>${(plan().workers || []).length ? `<i class="pb-n">${plan().workers.length}</i>` : ''}</button>` : ''}</div>`;
+  }
+
+  // ---------------------------------------------------------------- camera
+  function apply() {
+    const st = $stage(), box = $v();
+    if (!st || !box) return;
+    st.style.transform = `translate(${cam.tx}px, ${cam.ty}px) scale(${cam.s})`;
+    box.style.setProperty('--s', cam.s);
+    box.classList.toggle('lod-far', cam.s < 0.3);
+    box.classList.toggle('lod-mid', cam.s >= 0.3 && cam.s < 0.6);
+    const pct = box.querySelector('.fl-pct');
+    if (pct) pct.textContent = `${Math.round(cam.s * 100)}%`;
+  }
+  function area() {
+    const vp = $vp(), box = $v();
+    if (!vp) return null;
+    const tl = box.querySelector('.fl-hud.tl'), bl = box.querySelector('.fl-hud.bl');
+    const top = tl ? tl.offsetTop + tl.offsetHeight + 10 : 10;
+    const bottom = bl ? bl.offsetHeight + 22 : 10;
+    return { w: vp.clientWidth, h: vp.clientHeight - top - bottom, top };
+  }
+  const minScale = () => Math.min(0.05, cam.fitS * 0.5);
+  function go(target, animated) {
+    if (tween) cancelAnimationFrame(tween);
+    tween = null;
+    if (!animated) { Object.assign(cam, target); apply(); return; }
+    const from = { s: cam.s, tx: cam.tx, ty: cam.ty };
+    const t0 = performance.now(), dur = 340;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      cam.s = from.s + (target.s - from.s) * e;
+      cam.tx = from.tx + (target.tx - from.tx) * e;
+      cam.ty = from.ty + (target.ty - from.ty) * e;
+      apply();
+      tween = k < 1 ? requestAnimationFrame(step) : null;
+    };
+    tween = requestAnimationFrame(step);
+  }
+  function fit(animated = true) {
+    const a = area();
+    if (!geo || !a || a.w <= 0) return;
+    const s = Math.min((a.w - 30) / geo.W, a.h / geo.H, 1.1);
+    cam.fitS = s; cam.auto = true; cam.focus = null;
+    go({ s, tx: (a.w - geo.W * s) / 2, ty: a.top + (a.h - geo.H * s) / 2 }, animated);
+  }
+  function zoomToBox(x, y, w, h, key) {
+    const a = area();
+    if (!a) return;
+    const s = clamp(Math.min((a.w * 0.88) / w, (a.h * 0.88) / h), minScale(), 1.5);
+    cam.auto = false; cam.focus = key || null;
+    go({ s, tx: a.w / 2 - (x + w / 2) * s, ty: a.top + a.h / 2 - (y + h / 2) * s }, true);
+  }
+  function zoomAt(mx, my, s2) {
+    s2 = clamp(s2, minScale(), 2.5);
+    cam.tx = mx - (mx - cam.tx) * (s2 / cam.s);
+    cam.ty = my - (my - cam.ty) * (s2 / cam.s);
+    cam.s = s2; cam.auto = false; cam.focus = null;
+    apply();
+  }
+  function zoomStep(dir) {
+    const a = area();
+    if (!a) return;
+    const s2 = clamp(cam.s * (dir > 0 ? 1.3 : 1 / 1.3), minScale(), 2.5);
+    const mx = a.w / 2, my = a.top + a.h / 2;
+    go({ s: s2, tx: mx - (mx - cam.tx) * (s2 / cam.s), ty: my - (my - cam.ty) * (s2 / cam.s) }, true);
+    cam.auto = false;
+  }
+  const toContent = (clientX, clientY) => {
+    const r = $vp().getBoundingClientRect();
+    return { x: (clientX - r.left - cam.tx) / cam.s, y: (clientY - r.top - cam.ty) / cam.s };
+  };
+
+  // ---------------------------------------------------------------- render
+  function render() {
+    const box = $v();
+    if (!box) return;
+    const p = plan(), M = metrics();
+    ORDER = workOrder(p);
+    const w = box.clientWidth || window.innerWidth;
+    const h = box.clientHeight || window.innerHeight - 50;
+    geo = layout(p, M, clamp(w / Math.max(300, h - 160), 0.8, 3));
+    box.innerHTML = `<div class="fl-viewport" tabindex="0" aria-label="Flow of the whole plan. Scroll to zoom, drag to move.">${stageHtml(p, M, geo)}</div>
+      ${hudHtml(p, M)}`;
+    if (S.ui.flowSel && !p.tasks.find(t => t.id === S.ui.flowSel)) S.ui.flowSel = null;
+    if (cam.root !== S.st.root) { cam.root = S.st.root; cam.auto = true; }
+    if (!box.hidden) { if (cam.auto) fit(false); else apply(); }
+    if (stepsView) stepsView.refresh();
+    watchViewport();
+    settlePets();
+  }
+  // fit as soon as the viewport has a size (it has none while hidden), and
+  // again when the window changes size, unless the user has zoomed or moved
+  let vpObserver = null;
+  function watchViewport() {
+    const vp = $vp();
+    if (!vp || !window.ResizeObserver) return;
+    if (vpObserver) vpObserver.disconnect();
+    vpObserver = new ResizeObserver(() => {
+      if (!vp.clientWidth) return;
+      if (cam.auto) fit(false); else apply();
+    });
+    vpObserver.observe(vp);
+  }
+  function mount() {
+    if (!geo) return;
+    if (cam.auto) fit(false); else apply();
+  }
+
+  // a task opens over the whole window (ui/steps.js), its related tasks down the left
+  function select(id) {
+    S.ui.flowSel = id || null;
+    const box = $v();
+    box.querySelectorAll('.fl-shape.sel').forEach(el => el.classList.remove('sel'));
+    if (!id) return;
+    const el = box.querySelector(`.fl-shape[data-id="${CSS.escape(id)}"]`);
+    if (el) el.classList.add('sel');
+    if (stepsView) stepsView.open(id, el);
+  }
+
+  async function move(id, start) {
+    const t = plan().tasks.find(x => x.id === id);
+    if (!t || start === t.start) return;
+    const end = Math.min(plan().days, start + (t.end - t.start));
+    await call('task.upsert', { task: { id, name: t.name, start, end } });
+    toast(`${id} moved to ${hasSteps() ? stepShort(start) : `day ${start}`}`);
+    await reload();
+  }
+
+  // ---------------------------------------------------------------- pointing at things
+  function light(pred) {
+    const svg = document.querySelector('#flow-view .fl-svg');
+    if (!svg) return;
+    svg.classList.toggle('dimmed', !!pred);
+    svg.querySelectorAll('path[data-a], path[data-b]').forEach(pth => pth.classList.toggle('lit', !!pred && pred(pth.dataset.a, pth.dataset.b)));
+  }
+  document.addEventListener('mouseover', e => {
+    if (drag || !e.target.closest) return;
+    const s = e.target.closest('#flow-view .fl-shape, #flow-view .fl-day, #flow-view .fl-rel');
+    if (!s) return;
+    if (s.dataset.id) { const id = s.dataset.id; light((a, b) => a === id || b === id); }
+    else if (s.dataset.day) { const k = `day:${s.dataset.day}`; light((a, b) => b === k); }
+    else { const k = `rel:${s.dataset.rel}`; light((a, b) => b === k); }
+  });
+  document.addEventListener('mouseout', e => {
+    const s = e.target.closest && e.target.closest('#flow-view .fl-shape, #flow-view .fl-day, #flow-view .fl-rel');
+    if (s && !(e.relatedTarget && s.contains(e.relatedTarget))) light(null);
+  });
+
+  // ---------------------------------------------------------------- wheel zoom, drag to pan, drag to move a task
+  document.addEventListener('wheel', e => {
+    const vp = e.target.closest && e.target.closest('#flow-view .fl-viewport');
+    if (!vp) return;
+    e.preventDefault();
+    const r = vp.getBoundingClientRect();
+    if (e.shiftKey && !e.ctrlKey) { cam.tx -= e.deltaY || e.deltaX; cam.auto = false; apply(); return; }
+    zoomAt(e.clientX - r.left, e.clientY - r.top, cam.s * Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016)));
+  }, { passive: false });
+
+  const nearestDay = pt => {
+    let best = null, bd = Infinity;
+    for (const c of geo.dayCells) {
+      const d = Math.hypot(c.cx - pt.x, c.cy - pt.y);
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  };
+  document.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !geo) return;
+    const vp = e.target.closest && e.target.closest('#flow-view .fl-viewport');
+    if (!vp) return;
+    const sh = e.target.closest('.fl-shape');
+    if (sh) drag = { kind: 'shape', el: sh, id: sh.dataset.id, x0: e.clientX, y0: e.clientY, moved: false, day: null };
+    else if (e.target.closest('.fl-day, .fl-rel')) return;
+    else drag = { kind: 'pan', el: vp, x0: e.clientX, y0: e.clientY, tx: cam.tx, ty: cam.ty, moved: false };
+    drag.el.setPointerCapture(e.pointerId);
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+    if (!drag.moved) light(null);
+    drag.moved = true;
+    if (drag.kind === 'pan') {
+      cam.tx = drag.tx + dx; cam.ty = drag.ty + dy; cam.auto = false; cam.focus = null;
+      apply();
+      return;
+    }
+    drag.el.style.transform = `translate(${dx / cam.s}px, ${dy / cam.s}px)`;
+    drag.el.classList.add('dragging');
+    const c = nearestDay(toContent(e.clientX, e.clientY));
+    drag.day = c ? c.d : null;
+    document.querySelectorAll('#flow-view .fl-day.drop').forEach(el => el.classList.remove('drop'));
+    if (c) { const el = document.querySelector(`#flow-view .fl-day[data-day="${c.d}"]`); if (el) el.classList.add('drop'); }
+  });
+  document.addEventListener('pointerup', async () => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    document.querySelectorAll('#flow-view .fl-day.drop').forEach(el => el.classList.remove('drop'));
+    if (!d.moved) return;
+    justDragged = true;
+    setTimeout(() => { justDragged = false; }, 0);
+    if (d.kind === 'shape') {
+      d.el.style.transform = '';
+      d.el.classList.remove('dragging');
+      const t = geo.shapes[d.id].t;
+      if (d.day && d.day !== t.start) { try { await move(d.id, d.day); } catch (err) { fail(err); } }
+    }
+  });
+
+  // ---------------------------------------------------------------- clicks, keys, forms
+  document.addEventListener('click', async e => {
+    if (justDragged) { justDragged = false; e.preventDefault(); return; }
+    if (!e.target.closest) return;
+    const sh = e.target.closest('#flow-view .fl-shape');
+    if (sh) { select(sh.dataset.id); return; }
+    const dayEl = e.target.closest('#flow-view .fl-day');
+    if (dayEl) {
+      const c = geo.dayCells.find(x => x.d === +dayEl.dataset.day);
+      if (cam.focus === `day:${c.d}`) fit(true);
+      else zoomToBox(c.x - 20, c.top - 30, c.w + 40, c.h + 60, `day:${c.d}`);
+      return;
+    }
+    const relEl = e.target.closest('#flow-view .fl-rel');
+    if (relEl) {
+      const r = geo.rels.find(x => x.m.id === relEl.dataset.rel);
+      const boxes = [{ x: r.cx - r.r, y: r.cy - r.r, w: 2 * r.r, h: 2 * r.r }, ...r.fed.map(t => geo.shapes[t.id])];
+      const x0 = Math.min(...boxes.map(b => b.x)), y0 = Math.min(...boxes.map(b => b.y));
+      const x1 = Math.max(...boxes.map(b => b.x + b.w)), y1 = Math.max(...boxes.map(b => b.y + b.h));
+      if (cam.focus === `rel:${r.m.id}`) fit(true); else zoomToBox(x0 - 30, y0 - 30, x1 - x0 + 60, y1 - y0 + 60, `rel:${r.m.id}`);
+      return;
+    }
+    const b = e.target.closest('[data-fl]');
+    if (!b || b.closest('dialog')) return;
+    try {
+      switch (b.dataset.fl) {
+        case 'fit': fit(true); break;
+        case 'zoom': zoomStep(+b.dataset.z); break;
+        case 'select': select(b.dataset.id); break;
+        case 'pet-menu': { petMenuOpen = !petMenuOpen; const m = $v().querySelector('.fl-hud.pm'); if (m) m.hidden = !petMenuOpen; break; }
+        case 'pet': S.ui.pet = b.dataset.pet; saveUi(); render(); break;
+        case 'worker-join': {
+          const id = ($v().querySelector('.pm-add select') || {}).value;
+          const t = plan().tasks.find(x => x.id === id);
+          if (!t) break;
+          const w = await call('worker.join', { taskId: id });
+          if (t.status === 'todo' || t.status === 'paused') await call('task.status', { id, status: 'active' });
+          toast(`${w.name} is on ${id}`);
+          await reload();
+          break;
+        }
+        case 'worker-leave': await call('worker.leave', { id: b.dataset.id }); await reload(); break;
+        case 'estimate-all': {
+          S.busy.estimate = true;
+          b.disabled = true; b.textContent = 'Claude is estimating…';
+          toast('Claude is reading the plan and the code to estimate each task. This can take a minute or two.');
+          try {
+            const r = await call('claude.estimate', {});
+            toast(r.estimates.length ? `Estimated ${r.estimates.length} tasks${r.cost ? ` (≈ $${r.cost.toFixed(2)} of usage)` : ''}` : (r.note || 'Nothing to estimate.'));
+          } finally { S.busy.estimate = false; }
+          await reload();
+          break;
+        }
+        default: break;
+      }
+    } catch (err) { fail(err); }
+  });
+
+  document.addEventListener('keydown', async e => {
+    const box = $v();
+    if (!box || box.hidden || document.querySelector('dialog[open]')) return;
+    if (stepsView && stepsView.isOpen()) return;
+    if (e.target.matches && e.target.matches('input, textarea, select')) return;
+    const sh = e.target.closest && e.target.closest('.fl-shape');
+    if (sh && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      const t = plan().tasks.find(x => x.id === sh.dataset.id);
+      const to = clamp(t.start + (e.key === 'ArrowRight' ? 1 : -1), 1, plan().days);
+      try { await move(t.id, to); const el = document.querySelector(`#flow-view .fl-shape[data-id="${CSS.escape(t.id)}"]`); if (el) el.focus(); } catch (err) { fail(err); }
+      return;
+    }
+    if (e.key === 'Escape' && S.ui.flowSel) { select(null); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'f' || e.key === 'F' || e.key === '0') { e.preventDefault(); fit(true); }
+    else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomStep(1); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomStep(-1); }
+  });
+
+  document.addEventListener('submit', async e => {
+    const f = e.target;
+    if (f.dataset.form !== 'fl-estimate') return;
+    e.preventDefault();
+    const t = plan().tasks.find(x => x.id === f.dataset.id);
+    try {
+      await call('task.upsert', { task: { id: t.id, name: t.name, estimate: { lines: f.elements.lines.value, hours: f.elements.hours.value, by: 'owner' } } });
+      toast(`Estimate saved for ${t.id}`);
+      await reload();
+    } catch (err) { fail(err); }
+  });
+
+  window.addEventListener('resize', () => {
+    const box = $v();
+    if (!box || box.hidden || !geo) return;
+    if (cam.auto) fit(false);
+  });
+
+  return { render, mount, fit, steps: stepsView, updateAuto, updatePets };
+};

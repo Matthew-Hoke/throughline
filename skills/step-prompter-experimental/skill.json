@@ -1,0 +1,11 @@
+{
+  "name": "step-prompter-experimental",
+  "version": "2.4-exp",
+  "updated": "2026-12-02",
+  "basis": "Claude Code docs Dec 2026, GPT-5 guide Aug 2025, CMU async agents Mar 2026, judge-bias Apr 2026",
+  "target": "claude-code",
+  "wired": "core/claude.js breakdownTask and refineStep",
+  "copyOf": "step-prompter v2.3",
+  "note": "Experimental copy of step-prompter v2.3 that also sends ONE untested note (check other places), so its effect can be seen on its own. Not tested by the skill lab. Switched on in skills/active.json.",
+  "notesHeading": "Being tried, not yet tested"
+}

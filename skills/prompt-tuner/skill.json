@@ -1,0 +1,8 @@
+{
+ "name": "prompt-tuner",
+ "version": "1.2",
+ "updated": "2026-12-04",
+ "basis": "Throughline's own prompt-edit log (.throughline/prompt-edits.jsonl)",
+ "target": "step-prompter",
+ "wired": "core/service.js: subtask.upsert (edit), claude.refineStep with requests (request), subtask.request append (append); breakdown and refine send preferenceLines; tools/prompt-tuner.js reads them"
+}
