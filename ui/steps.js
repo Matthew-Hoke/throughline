@@ -24,13 +24,13 @@ window.TLSteps = function createSteps(api) {
   };
   const SPARE = ['#FF7AD9', '#3DDC97', '#FF9F6B', '#6C8CFF', '#E8DB4F', '#3DF2E0'];
   const langColor = l => {
-    if (!l || l === 'Other') return '#8FA3BF';
+    if (!l || l === 'Other') return '#A1A2A5';
     if (LANG[l]) return LANG[l];
     let h = 0;
     for (const c of l) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     return SPARE[h % SPARE.length];
   };
-  const STATUS_C = { todo: '#8FA3BF', active: '#FFC53D', paused: '#FF8F3D', done: '#5BD68A' };
+  const STATUS_C = { todo: '#A1A2A5', active: '#FFC53D', paused: '#FF8F3D', done: '#5BD68A' };
   const STEP_LABEL = { todo: 'to do', active: 'in progress', done: 'done' };
   const when = s => {
     const d = s ? new Date(s) : null;
@@ -184,7 +184,7 @@ window.TLSteps = function createSteps(api) {
 
   function ring(frac, color) {
     const c = 2 * Math.PI * 16;
-    return `<svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="#1C2A44" stroke-width="5"/>
+    return `<svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="#2A2C32" stroke-width="5"/>
       <circle cx="20" cy="20" r="16" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(frac * c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 20 20)"/></svg>`;
   }
 
@@ -653,7 +653,7 @@ window.TLSteps = function createSteps(api) {
     const group = (label, list, empty) => `<div class="rl-g"><span class="rl-h">${label}</span>${list.length ? list.map(x => miniHtml(x)).join('') : `<p class="rl-none">${empty}</p>`}</div>`;
     const more = r.sameKind.slice(0, 6);
     return `<nav class="st-rail" aria-label="Tasks related to ${esc(t.id)}">
-      <button class="rl-back" data-st="close" title="Back to Flow (Esc)">${I.svg('back')}<span class="st-brand"><b>◆</b> Throughline</span></button>
+      <button class="rl-back" data-st="close" title="Back to Flow (Esc)">${I.svg('back')}<span class="st-brand">${I.mark}Throughline</span></button>
       ${group('Comes before', r.before, 'Nothing: it can start at once.')}
       <div class="rl-g"><span class="rl-h">This task</span>${miniHtml(t, true)}</div>
       ${group('Leads to', r.after, 'Nothing waits on it.')}

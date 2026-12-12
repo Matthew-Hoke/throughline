@@ -17,7 +17,7 @@
 window.TLFlow = function createFlow(api) {
   const { S, call, esc, md, trunc, mix, LABEL, MARK, days, stepShort, stepName, hasSteps, toast, fail, reload, saveUi, refill } = api;
 
-  const C = { bg: '#0B1322', ok: '#5BD68A', warn: '#F2A33A', track: '#22314A' };
+  const C = { bg: '#13151A', ok: '#5BD68A', warn: '#F2A33A', track: '#313339' };
   const HOURS_PER_DAY = 6;
   const fmt = n => {
     n = Math.round(n || 0);
@@ -33,7 +33,7 @@ window.TLFlow = function createFlow(api) {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const plan = () => S.st.plan;
   const metrics = () => S.st.metrics;
-  const catOf = t => plan().categories.find(c => c.id === t.cat) || { name: t.cat, color: '#9AAAC2' };
+  const catOf = t => plan().categories.find(c => c.id === t.cat) || { name: t.cat, color: '#A9AAAC' };
   const dueLabel = t => (hasSteps() ? days(t) : `Due D${t.end}`);
   const dayName = d => (hasSteps() ? stepShort(d) : `DAY ${d}`);
   const $v = () => document.getElementById('flow-view');
@@ -344,7 +344,7 @@ window.TLFlow = function createFlow(api) {
     const done = t.status === 'done';
     const fill = done ? mix(mix(col, C.ok, 0.4), C.bg, 0.74) : t.status === 'active' ? mix(col, '#FFFFFF', 0.22) : t.status === 'paused' ? mix(col, '#FFFFFF', 0.42) : mix(col, '#FFFFFF', 0.64);
     const darkInk = lum(fill) > 0.42;
-    const stamp = done && Pets ? `<i class="fs-stamp" style="color:${mix(fill, darkInk ? '#0A111D' : '#FFFFFF', 0.34)}">${Pets.stamp(petSet())}</i>` : '';
+    const stamp = done && Pets ? `<i class="fs-stamp" style="color:${mix(fill, darkInk ? '#111318' : '#FFFFFF', 0.34)}">${Pets.stamp(petSet())}</i>` : '';
     let meta;
     if (m.sizeFrom === 'actual') meta = `<b class="pa">+${fmt(m.added)}</b> <b class="pd">−${fmt(m.removed)}</b> lines`;
     else if (m.sizeFrom === 'estimate') meta = `est. ${fmt(m.size)} lines`;
@@ -356,7 +356,7 @@ window.TLFlow = function createFlow(api) {
     const planning = S.auto && S.auto.running && S.auto.current.includes(t.id);
     return `<button class="fl-shape st-${t.status}${m.sizeFrom === 'guess' ? ' guess' : ''}${darkInk ? ' dark' : ''}${small ? ' sm' : ''}${tall ? ' tall' : ''}${ord === 1 ? ' next' : ''}${planning ? ' planning' : ''}${S.ui.flowSel === t.id ? ' sel' : ''}"
       data-id="${esc(t.id)}" title="${esc(title)}" aria-label="${esc(title)}"
-      style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--c:${col};--edge:${done ? mix(col, C.bg, 0.5) : mix(col, '#0A111D', 0.35)};--fill:${fill};--ink:${darkInk ? '#0A111D' : '#F2F6FB'};border-radius:${Math.round(s.h * 0.28)}px">
+      style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--c:${col};--edge:${done ? mix(col, C.bg, 0.5) : mix(col, '#111318', 0.35)};--fill:${fill};--ink:${darkInk ? '#111318' : '#F4F6F8'};border-radius:${Math.round(s.h * 0.28)}px">
       <span class="fs-top">${I.status(t.status)}${I.svg(I.kind(catOf(t)), 'fs-kind')}<span class="fs-id">${esc(t.id)}</span>${ord ? `<span class="fs-ord">${ord === 1 ? 'NEXT' : `#${ord}`}</span>` : ''}</span>
       <span class="fs-name">${esc(t.name)}</span>
       ${small ? '' : `<span class="fs-meta">${meta}${time ? ` · ${time}` : ''} · ${esc(dueLabel(t))}</span>`}
@@ -394,7 +394,7 @@ window.TLFlow = function createFlow(api) {
     const label = `Release ${r.m.name}, ${r.m.when}: ${r.done} of ${r.fed.length} tasks done.`;
     return `<button class="fl-rel${r.m.gate ? ' gate' : ''}${frac === 1 && r.fed.length ? ' ready' : ''}" data-rel="${esc(r.m.id)}" aria-label="${esc(label)}" title="${esc(label)}"
       style="left:${r.cx - r.r}px;top:${r.cy - r.r}px;width:${2 * r.r}px;height:${2 * r.r}px;--d:${2 * r.r}px">
-      ${ring(frac, '<circle cx="50" cy="50" r="39" fill="none" stroke="#4DA3FF" stroke-width="1.5"/>')}
+      ${ring(frac, '<circle cx="50" cy="50" r="39" fill="none" stroke="#C8FF4D" stroke-width="1.5"/>')}
       <span class="rk">RELEASE</span>
       <span class="rl">${esc(trunc(r.m.name, 22))}</span>
       <span class="rw">${esc(trunc(r.m.when || '', 24))}</span>
@@ -408,8 +408,8 @@ window.TLFlow = function createFlow(api) {
     return `<div class="fl-stage" style="width:${g.W}px;height:${g.H}px">
       <svg class="fl-svg" width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}" aria-hidden="true">
         <defs>
-          <marker id="fl-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#5A7096"/></marker>
-          <marker id="fl-arr-lit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#E6EDF7"/></marker>
+          <marker id="fl-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#6E7178"/></marker>
+          <marker id="fl-arr-lit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#EBECEF"/></marker>
           <marker id="fl-arr-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#F26464"/></marker>
         </defs>
         ${g.spine.map(l => path(`fl-spine${l.wrap ? ' wrap' : ''}`, l)).join('')}

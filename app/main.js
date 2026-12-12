@@ -233,7 +233,7 @@ app.whenReady().then(() => {
 
   win = new BrowserWindow({
     width: 1360, height: flag('--screenshot') ? 1100 : 920, minWidth: 720, minHeight: 480,
-    backgroundColor: '#0A111D', title: `Throughline · ${path.basename(root)}`,
+    backgroundColor: '#111318', icon: path.join(__dirname, 'icon.ico'), title: `Throughline · ${path.basename(root)}`,
     show: !flag('--screenshot'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: !flag('--screenshot') },
   });

@@ -26,7 +26,7 @@ window.TLIcons = (() => {
     todo: '<circle cx="12" cy="12" r="8"/>',
     active: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
     paused: '<circle cx="12" cy="12" r="8"/><path d="M10 9v6M14 9v6"/>',
-    done: '<circle cx="12" cy="12" r="8" fill="currentColor"/><path d="M8.5 12.2l2.4 2.4 4.8-5" stroke="var(--ink-on, #0A111D)"/>',
+    done: '<circle cx="12" cy="12" r="8" fill="currentColor"/><path d="M8.5 12.2l2.4 2.4 4.8-5" stroke="var(--ink-on, #111318)"/>',
     // kinds of work
     art: '<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.6-.9 1.1-1.8-.6-1-.1-2.2 1.1-2.2H17a4 4 0 0 0 4-4c0-5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
     layout: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>',
@@ -56,5 +56,7 @@ window.TLIcons = (() => {
   };
   const STATUS = { todo: 'not started', active: 'in progress', paused: 'paused', done: 'done' };
   const status = (st, cls = '') => `<span class="sti sti-${st}" title="${STATUS[st] || st}">${svg(st in P ? st : 'todo', cls)}</span>`;
-  return { svg, kind, status, STATUS };
+  // The Bent T logo (same drawing as vscode/icon.svg): lime tile, the T's stem turns and runs off the edge.
+  const mark = '<svg class="mark" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="22" fill="#C8FF4D"/><path d="M22 30H70M46 30V60Q46 72 58 72H96" fill="none" stroke="#111318" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  return { svg, kind, status, STATUS, mark };
 })();

@@ -265,7 +265,7 @@
     const st = S.st;
     const c = st && st.claude;
     $('#bar').innerHTML = `
-      <span class="brand"><b>◆</b> Throughline</span>
+      <span class="brand">${window.TLIcons.mark}Throughline</span>
       <span class="proj" title="${esc(st ? st.root : '')}">${esc(st ? st.name : '')}</span>
       <nav class="nav">${st && st.exists ? TABS.filter(id => id !== 'reference' || (st.plan.notes && st.plan.notes.length)).map(id => `<a href="#${id}" data-act="nav" data-id="${id}">${{ flow: 'Flow', status: 'Status', map: 'Map', timeline: 'Timeline', days: 'Days', reference: 'Reference', wip: 'In progress', changes: 'Changes', commits: 'Commits', claude: 'Claude' }[id]}</a>`).join('') : ''}</nav>
       <span class="bar-right">
@@ -356,7 +356,7 @@
         <div class="btns"><button class="btn primary" data-act="new-task">Add a task</button></div></section>`;
     }
     const ROW = 32, TOP = 70, GAP = 30, BOXH = 92, W = 1260;
-    const BG = '#0A111D', BAY = '#101A2B';
+    const BG = '#111318', BAY = '#1A1C21';
     let y = TOP;
     const rows = [], boxes = [];
     for (const c of p.categories) {
@@ -395,7 +395,7 @@
         <rect x="24" y="${b.cy - BOXH / 2}" width="6" height="${BOXH}" fill="${col}"/>
         <text class="cn" x="44" y="${b.cy - 16}" style="fill:${col}">${esc(trunc(b.c.name, 24))}</text>
         <text class="cs" x="44" y="${b.cy + 6}">${b.n} task${b.n === 1 ? '' : 's'} · ${b.done} done</text>
-        <rect x="44" y="${b.cy + 20}" width="230" height="7" fill="${BAY}" stroke="#22314A"/>
+        <rect x="44" y="${b.cy + 20}" width="230" height="7" fill="${BAY}" stroke="#313339"/>
         ${b.done ? `<rect x="44" y="${b.cy + 20}" width="${(230 * b.done / b.n).toFixed(1)}" height="7" fill="${col}"/>` : ''}`);
       for (const r of rows.filter(r => r.c === b.c)) out.push(`<path d="M294,${b.cy} C394,${b.cy} 394,${r.y} 476,${r.y}" fill="none" stroke="${wire}" stroke-width="1.7"/>`);
     }
@@ -413,7 +413,7 @@
     }
     for (const x of ms) {
       const allDone = x.fed.length && x.fed.every(r => r.t.status === 'done');
-      out.push(`<rect x="1022" y="${x.cy - MH / 2}" width="214" height="${MH}" fill="${allDone ? '#123A2A' : x.m.gate ? BG : '#12284A'}" stroke="${allDone ? '#5BD68A' : '#4DA3FF'}" stroke-width="1.8"${x.m.gate ? ' stroke-dasharray="7 5"' : ''}/>
+      out.push(`<rect x="1022" y="${x.cy - MH / 2}" width="214" height="${MH}" fill="${allDone ? '#123A2A' : x.m.gate ? BG : '#212B0D'}" stroke="${allDone ? '#5BD68A' : '#C8FF4D'}" stroke-width="1.8"${x.m.gate ? ' stroke-dasharray="7 5"' : ''}/>
         <text class="mt" x="1038" y="${x.cy - 12}">${esc(trunc(x.m.name, 22))}</text>
         <text class="cs" x="1038" y="${x.cy + 10}">${esc(trunc(x.m.when, 26))}</text>
         <text class="cs" x="1038" y="${x.cy + 29}">${x.fed.length} task${x.fed.length === 1 ? '' : 's'} feed it${allDone ? ' · ready' : ''}</text>`);
@@ -453,42 +453,42 @@
     }
     const H = y + 40;
     const today = Math.min(Math.max(p.today, 1), D);
-    out.push(`<rect x="${LEFT + (today - 1) * colW}" y="56" width="${colW}" height="${y - 56}" fill="#13213A"/>`);
+    out.push(`<rect x="${LEFT + (today - 1) * colW}" y="56" width="${colW}" height="${y - 56}" fill="#212429"/>`);
     if (colW >= 40 && !hasSteps()) for (let w = 0; w * 7 < D; w++) {
       const a = w * 7 + 1, b = Math.min(D, w * 7 + 7);
       out.push(`<text class="hd" x="${LEFT + ((a - 1 + b) / 2) * colW}" y="18" text-anchor="middle">WEEK ${w + 1}</text>`);
     }
     for (let d = 1; d <= D; d++) {
       const x = LEFT + (d - 1) * colW;
-      out.push(`<line x1="${x}" y1="56" x2="${x}" y2="${y}" stroke="#18243A"/>`);
+      out.push(`<line x1="${x}" y1="56" x2="${x}" y2="${y}" stroke="#24262C"/>`);
       if (colW >= 28 || d === 1 || d % 5 === 0 || d === today) out.push(`<text class="dn${d === today ? ' today' : ''}" x="${x + colW / 2}" y="46" text-anchor="middle">${esc(stepShort(d))}</text>`);
     }
-    out.push(`<line x1="${W}" y1="56" x2="${W}" y2="${y}" stroke="#18243A"/>`);
+    out.push(`<line x1="${W}" y1="56" x2="${W}" y2="${y}" stroke="#24262C"/>`);
     for (const b of bands) {
       const col = b.c.color;
-      out.push(`<line x1="0" y1="${b.y}" x2="${W}" y2="${b.y}" stroke="#22314A"/>
+      out.push(`<line x1="0" y1="${b.y}" x2="${W}" y2="${b.y}" stroke="#313339"/>
         <rect x="0" y="${b.y}" width="6" height="${b.h}" fill="${col}"/>
         <text class="cn" x="18" y="${b.y + 28}" style="fill:${col}">${esc(trunc(b.c.name, 17))}</text>
         <text class="cs" x="18" y="${b.y + 50}">${b.done} of ${b.n} done</text>`);
       for (const { t, lane } of b.placed) {
         const x = LEFT + (t.start - 1) * colW + 3, w = (t.end - t.start + 1) * colW - 6, by = b.y + 10 + lane * 36;
         const label = trunc(MARK[t.status] + (t.short || t.name), Math.max(1, Math.floor((w - 14) / 7.4)));
-        const stroke = t.status === 'paused' ? ' stroke="#F2A33A" stroke-width="3"' : t.status === 'active' ? ' stroke="#E6EDF7" stroke-width="2"' : '';
+        const stroke = t.status === 'paused' ? ' stroke="#F2A33A" stroke-width="3"' : t.status === 'active' ? ' stroke="#EBECEF" stroke-width="2"' : '';
         out.push(`<g class="hit" data-act="goto-task" data-id="${esc(t.id)}" tabindex="0" role="link" aria-label="${esc(`${t.name}, ${days(t)}, ${LABEL[t.status]}`)}"><title>${esc(`${t.id} · ${t.name} · ${days(t)} · ${LABEL[t.status]}`)}</title>
-          <rect x="${x}" y="${by}" width="${w}" height="28" fill="${t.status === 'done' ? col : mix(col, '#0A111D', 0.22)}"${stroke}/>
+          <rect x="${x}" y="${by}" width="${w}" height="28" fill="${t.status === 'done' ? col : mix(col, '#111318', 0.22)}"${stroke}/>
           ${w > 18 ? `<text class="bt" x="${x + 8}" y="${by + 19}">${esc(label)}</text>` : ''}</g>`);
       }
     }
-    out.push(`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#22314A"/>`);
+    out.push(`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#313339"/>`);
     for (const m of p.milestones.filter(m => m.day && m.day <= D)) {
       const x = LEFT + m.day * colW;
-      out.push(`<line x1="${x}" y1="56" x2="${x}" y2="${y + 8}" stroke="#4DA3FF" stroke-width="1.5"${m.gate ? ' stroke-dasharray="6 4"' : ''}/>
+      out.push(`<line x1="${x}" y1="56" x2="${x}" y2="${y + 8}" stroke="#C8FF4D" stroke-width="1.5"${m.gate ? ' stroke-dasharray="6 4"' : ''}/>
         <text class="ml" x="${x - 6}" y="${y + 26}" text-anchor="end">◆ ${esc(trunc(m.name, 24))}</text>`);
     }
     return `<section id="timeline">
       <div class="sec-head"><span class="eyebrow">Timeline · all work together</span><h2>${D} ${unitWord(true)}, one band per kind of work</h2>
         <p>Bars in a band never overlap; a band gets another row when two of its tasks share a ${esc(unitWord())}. The current ${esc(unitWord())} is shaded.</p></div>
-      <div class="legend"><span><i style="background:#4DA3FF"></i>✓ done (full colour)</span><span><i style="background:${mix('#4DA3FF', '#0A111D', 0.22)}"></i>not done yet</span><span><i style="background:#0A111D;outline:2px solid #E6EDF7;outline-offset:-2px"></i>▶ in progress</span><span><i style="background:#0A111D;outline:3px solid #F2A33A;outline-offset:-3px"></i>‖ paused</span><span><i style="background:#13213A"></i>${hasSteps() ? `current ${esc(unitWord())}` : 'today'}</span></div>
+      <div class="legend"><span><i style="background:#C8FF4D"></i>✓ done (full colour)</span><span><i style="background:${mix('#C8FF4D', '#111318', 0.22)}"></i>not done yet</span><span><i style="background:#111318;outline:2px solid #EBECEF;outline-offset:-2px"></i>▶ in progress</span><span><i style="background:#111318;outline:3px solid #F2A33A;outline-offset:-3px"></i>‖ paused</span><span><i style="background:#212429"></i>${hasSteps() ? `current ${esc(unitWord())}` : 'today'}</span></div>
       <figure><div class="scroll tl"><svg viewBox="0 0 ${W + 8} ${H}" role="img" aria-label="Timeline of all tasks over ${D} ${unitWord(true)}, one band per kind of work.">${out.join('')}</svg></div></figure>
     </section>`;
   }
@@ -497,7 +497,7 @@
   function changesFor(p, id) { return p.changes.filter(c => c.tasks.includes(id)); }
 
   function taskItem(p, t, d) {
-    const c = p.categories.find(x => x.id === t.cat) || { name: t.cat, color: '#9AAAC2' };
+    const c = p.categories.find(x => x.id === t.cat) || { name: t.cat, color: '#A9AAAC' };
     const m = p.milestones.find(x => x.id === t.feeds);
     const linked = changesFor(p, t.id);
     const anchor = d === t.start ? ` id="task-${esc(t.id)}"` : '';
@@ -530,7 +530,7 @@
       const miles = p.milestones.filter(m => m.day === d).map(m => `<span class="mile">◆ ${esc(m.name)}</span>`).join('');
       const chips = ts.map(t => {
         const c = p.categories.find(x => x.id === t.cat);
-        return `<span class="chip" style="--c:${c ? c.color : '#9AAAC2'}">${esc(MARK[t.status] + (t.short || t.name))}</span>`;
+        return `<span class="chip" style="--c:${c ? c.color : '#A9AAAC'}">${esc(MARK[t.status] + (t.short || t.name))}</span>`;
       }).join('');
       const key = `day:${d}`;
       cards.push(`<details class="day${d === p.today ? ' today' : ''}" data-key="${key}"${openAttr(key, d === p.today)}>
@@ -670,7 +670,7 @@
       const taskChips = c.tasks.map(id => {
         const t = p.tasks.find(x => x.id === id);
         const cat = t && p.categories.find(x => x.id === t.cat);
-        return `<span class="chip" style="--c:${cat ? cat.color : '#9AAAC2'}" title="${esc(t ? t.name : id)}">${esc(id)}</span>`;
+        return `<span class="chip" style="--c:${cat ? cat.color : '#A9AAAC'}" title="${esc(t ? t.name : id)}">${esc(id)}</span>`;
       }).join('');
       return `<details class="change" id="change-${esc(c.id)}" data-key="${esc(key)}"${openAttr(key, i === 0)}>
         <summary class="row"><time>${fdate(c.date)}</time><span><span class="cid">${esc(c.id)}</span>${esc(c.title)}</span>
@@ -738,7 +738,7 @@
           ${props ? `<form data-form="add-proposals">${props.note ? `<p class="muted small">${esc(props.note)}</p>` : ''}
             <ul class="proposals">${props.tasks.map((t, i) => {
               const cat = p.categories.find(x => x.id === t.cat);
-              return `<li style="--c:${cat ? cat.color : '#9AAAC2'}"><input type="checkbox" name="pick" value="${i}" checked aria-label="Add ${esc(t.name)}"><div><strong>${esc(t.name)}</strong> <span class="dim">${esc(cat ? cat.name : t.cat)} · ${days(t)}</span><div class="pd">${esc(t.detail)}${t.doneWhen ? ` Done when: ${esc(t.doneWhen)}` : ''}</div></div></li>`;
+              return `<li style="--c:${cat ? cat.color : '#A9AAAC'}"><input type="checkbox" name="pick" value="${i}" checked aria-label="Add ${esc(t.name)}"><div><strong>${esc(t.name)}</strong> <span class="dim">${esc(cat ? cat.name : t.cat)} · ${days(t)}</span><div class="pd">${esc(t.detail)}${t.doneWhen ? ` Done when: ${esc(t.doneWhen)}` : ''}</div></div></li>`;
             }).join('')}</ul>
             <div class="btns"><button class="btn primary" type="submit">Add chosen tasks</button><button class="btn ghost" type="button" data-act="drop-proposals">Discard</button>${props.cost ? `<span class="cost">≈ $${props.cost.toFixed(2)} of usage</span>` : ''}</div></form>` : ''}
         </div>
@@ -928,7 +928,7 @@
       if (b.dataset.act === 'row-del') b.closest('.er').remove();
       if (b.dataset.act === 'row-add') {
         const box = $(`[data-rows=${b.dataset.kind}]`, d);
-        const fresh = { cat: catRow({ id: '', name: '', color: '#9AAAC2', blurb: '' }), ms: msRow({ id: '', name: '', when: '', day: null, gate: false }), dec: decRow({ label: '', value: '', note: '' }) }[b.dataset.kind];
+        const fresh = { cat: catRow({ id: '', name: '', color: '#A9AAAC', blurb: '' }), ms: msRow({ id: '', name: '', when: '', day: null, gate: false }), dec: decRow({ label: '', value: '', note: '' }) }[b.dataset.kind];
         box.insertAdjacentHTML('beforeend', fresh);
         $('.er:last-child input', box).focus();
       }

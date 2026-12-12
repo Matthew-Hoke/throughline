@@ -40,7 +40,7 @@ for (const d of INCLUDE) for (const abs of walk(path.join(ROOT, d)).filter(a => 
 }
 
 const exts = [...new Set(entries.map(e => path.extname(e.name).toLowerCase()).filter(Boolean))];
-const TYPES = { '.json': 'application/json', '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.md': 'text/markdown', '.txt': 'text/plain', '.vsixmanifest': 'text/xml' };
+const TYPES = { '.json': 'application/json', '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.md': 'text/markdown', '.txt': 'text/plain', '.vsixmanifest': 'text/xml' };
 add('[Content_Types].xml', `<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 ${[...exts, '.vsixmanifest'].map(e => `<Default Extension="${e}" ContentType="${TYPES[e] || 'application/octet-stream'}"/>`).join('\n')}
@@ -62,12 +62,14 @@ add('extension.vsixmanifest', `<?xml version="1.0" encoding="utf-8"?>
       <Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="workspace"/>
       <Property Id="Microsoft.VisualStudio.Code.LocalizedLanguages" Value=""/>
     </Properties>
+    ${pkg.icon ? `<Icon>extension/${xml(pkg.icon)}</Icon>` : ''}
   </Metadata>
   <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation>
   <Dependencies/>
   <Assets>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
     ${fs.existsSync(path.join(ROOT, 'README.md')) ? '<Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>' : ''}
+    ${pkg.icon ? `<Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/${xml(pkg.icon)}" Addressable="true"/>` : ''}
   </Assets>
 </PackageManifest>
 `);

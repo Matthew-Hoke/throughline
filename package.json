@@ -2,8 +2,9 @@
   "name": "throughline",
   "displayName": "Throughline",
   "description": "Map, plan and track a whole project's workflow: kinds of work, tasks, releases, and every code change with the lines it touched, what changed and why. Connected to Claude.",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "publisher": "local",
+  "icon": "vscode/icon.png",
   "private": true,
   "license": "MIT",
   "engines": {
