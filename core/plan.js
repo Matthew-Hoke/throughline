@@ -145,6 +145,8 @@ function normalize(p) {
   // board (still open somewhere) cannot drop them when it saves
   for (const [k, v] of Object.entries(extras(p))) if (!(k in out)) out[k] = v;
   if (!out.repo) delete out.repo;
+  // older boards wrote prompts by themselves while this was on; now only a click writes them
+  delete out.autoSteps;
   return out;
 }
 
@@ -154,6 +156,17 @@ function load(root) {
   return normalize(JSON.parse(raw));
 }
 
+// Windows can refuse a rename for a moment while a virus scan or the search indexer still has a file just
+// written or copied open, so try again for up to half a second
+function renameRetry(from, to) {
+  for (let i = 0; ; i++) {
+    try { return fs.renameSync(from, to); } catch (e) {
+      if (i >= 9 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+
 // Write atomically so a reader (the board, another Claude session) never sees
 // half a file.
 function save(root, plan) {
@@ -161,7 +174,7 @@ function save(root, plan) {
   const file = planPath(root);
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(normalize(plan), null, 2) + '\n', 'utf8');
-  fs.renameSync(tmp, file);
+  renameRetry(tmp, file);
 }
 
 class ConflictError extends Error {
@@ -325,5 +338,5 @@ function upsertChange(plan, input) {
 module.exports = {
   DIR, STATUSES, DAY_STATES, DEFAULT_CATEGORIES,
   planDir, planPath, diffsDir, exists, blank, normalize, load, save, mutate, init,
-  nextTaskId, nextChangeId, stats, metrics, stepShort, span, where, normEstimate, TOKENS_PER_LINE, upsertTask, upsertChange, today, ConflictError,
+  nextTaskId, nextChangeId, stats, metrics, stepShort, span, where, normEstimate, TOKENS_PER_LINE, upsertTask, upsertChange, today, ConflictError, renameRetry,
 };

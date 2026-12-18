@@ -3,6 +3,7 @@
 // unless the owner asks, and tasks record when they were last touched.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
 const P = require('../core/plan');
 const C = require('../core/claude');
 const { createService } = require('../core/service');
@@ -94,16 +95,16 @@ test('a task records when it was last touched', async t => {
   await svc.handle('plan.init', { title: 'T', days: 3 });
   await svc.handle('tasks.addMany', { tasks: [{ cat: 'build', name: 'One', start: 1 }, { cat: 'build', name: 'Two', start: 1 }] });
   const stamp = id => P.load(dir).tasks.find(x => x.id === id).touchedAt;
-  const first = { one: stamp('BUILD-1'), two: stamp('BUILD-2') };
-  assert.ok(first.one && first.two, 'new tasks are stamped');
-  await new Promise(r => setTimeout(r, 15));
+  assert.ok(stamp('BUILD-1') && stamp('BUILD-2'), 'new tasks are stamped');
+  // an old stamp on both, written straight to the file, so the test needs no wait and no clock tick
+  const OLD = '2000-01-01T00:00:00.000Z', file = P.planPath(dir), raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const x of raw.tasks) x.touchedAt = OLD;
+  fs.writeFileSync(file, JSON.stringify(raw));
   await svc.handle('task.status', { id: 'BUILD-1', status: 'active' });
-  assert.ok(stamp('BUILD-1') > first.one, 'the task that changed moves forward');
-  assert.equal(stamp('BUILD-2'), first.two, 'the other one does not');
-  await new Promise(r => setTimeout(r, 15));
-  const before = stamp('BUILD-2');
+  assert.ok(stamp('BUILD-1') > OLD, 'the task that changed moves forward');
+  assert.equal(stamp('BUILD-2'), OLD, 'the other one does not');
   await svc.handle('status.update', { latest: 'headline only' });
-  assert.equal(stamp('BUILD-2'), before, 'an edit elsewhere on the board touches no task');
+  assert.equal(stamp('BUILD-2'), OLD, 'an edit elsewhere on the board touches no task');
 });
 
 test('step prompts follow general rules, not one project', () => {

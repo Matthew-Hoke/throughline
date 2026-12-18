@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { EventEmitter } = require('events');
+const { cleanup } = require('./helpers');
 
 // A stand-in for `claude -p`: records the prompt it is given and answers with two steps.
 const cp = require('child_process');
@@ -56,8 +57,9 @@ test('a task breakdown really goes out with the skill in it', async () => {
   for (const re of RULES) assert.match(sent[0], re);
 });
 
-test('only adopted notes reach the prompt; a missing skill falls back to the built-in rules', () => {
+test('only adopted notes reach the prompt; a missing skill falls back to the built-in rules', t => {
   const tmp = path.join(__dirname, '.tmp', `skills-${process.pid}-${Date.now()}`);
+  t.after(() => cleanup(tmp));
   const dir = path.join(tmp, 'demo', 'knowledge');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(tmp, 'demo', 'SKILL.md'), `---\nname: demo\n---\n# Demo\n${'A rule that is long enough to count. '.repeat(8)}\n\n## How this skill is updated\nLAB ONLY\n`);

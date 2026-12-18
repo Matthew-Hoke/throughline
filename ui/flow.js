@@ -423,15 +423,15 @@ window.TLFlow = function createFlow(api) {
     </div>`;
   }
 
-  // steps for every task, written in the background (core/service.js auto.*)
+  // steps for the tasks ticked in the picker (ui/app.js promptPicker), written in the background (core/service.js auto.*)
   function autoHtml() {
     const a = S.auto;
     if (!S.st.claude.available || !a) return '';
     if (a.running) {
       const total = a.total || (a.done.length + a.failed.length + a.queue.length + a.current.length);
-      return `<span class="fl-chip auto on" title="Claude is writing steps for every unfinished task without them, one at a time. Each task's steps appear as soon as they are written.">${I.svg('sparkle')}<b>Writing steps ${a.done.length + a.failed.length}/${total}</b>${a.current.length ? ` · now ${esc(a.current.join(', '))}` : ''}<button class="btn ghost sm" data-act="auto-stop">Stop</button></span>`;
+      return `<span class="fl-chip auto on" title="Claude is writing steps for the tasks you ticked, one at a time. Each task's steps appear as soon as they are written.">${I.svg('sparkle')}<b>${a.stopAsked ? 'Stopping after this task' : 'Writing steps'} ${a.done.length + a.failed.length}/${total}</b>${a.current.length ? ` · now ${esc(a.current.join(', '))}` : ''}${a.stopAsked ? '' : '<button class="btn ghost sm" data-act="auto-stop">Stop</button>'}</span>`;
     }
-    if (a.left.length) return `<button class="btn claude fl-autobtn" data-act="auto-start" title="Claude writes steps for each unfinished task without them that starts by tomorrow, in the background, one at a time (a few minutes and about $1–2 each). Later tasks get theirs when they come up.">${I.svg('sparkle')} Write steps for ${a.left.length} task${a.left.length === 1 ? '' : 's'} due now</button>`;
+    if (a.left.length) return `<button class="btn claude fl-autobtn" data-act="auto-pick" title="${a.left.length} open task${a.left.length === 1 ? ' has' : 's have'} no steps${a.due.length ? `, ${a.due.length} of them due now` : ''}. Choose the ones Claude writes steps and prompts for, in the background, one at a time (a few minutes and about $1–2 each). Nothing is written until you choose.">${I.svg('sparkle')} Write prompts for tasks… (${a.left.length} without steps)</button>`;
     return `<span class="fl-chip auto">${I.svg('done')} every open task has steps</span>`;
   }
   function updateAuto() {

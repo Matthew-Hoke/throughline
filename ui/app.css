@@ -243,6 +243,15 @@ dialog .dh { display: flex; justify-content: space-between; align-items: center;
 .picks { max-height: 220px; overflow: auto; border: 1px solid var(--line); background: var(--bg); padding: 8px 10px; display: grid; gap: 4px; }
 .picks label { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
 .picks .pid { font: 12px var(--mono); color: var(--accent); min-width: 7ch; }
+.picks.tall { max-height: 50vh; }
+.picks .dim { margin-left: auto; white-space: nowrap; }
+/* project map (Map page; its boxes are .decisions) and its note on the welcome page */
+.pm-grid .decision { gap: 10px; align-content: start; }
+.pm-grid ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+.pm-grid .pm-fit { list-style: none; padding: 0; } .pm-fit .no { color: var(--bad); }
+.pm-tree { margin: 0; padding: 14px 22px; font: 13px/1.6 var(--mono); overflow-x: auto; }
+.pm-type { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); } .pm-type select.in { width: auto; padding: 6px 8px; }
+.pm-make { border: 1px solid var(--line); background: var(--bay); padding: 12px 16px; display: grid; gap: 8px; }
 .edit-rows { display: grid; gap: 6px; }
 .edit-rows .er { display: grid; grid-template-columns: 1.2fr 64px 2fr 32px; gap: 6px; align-items: center; }
 .edit-rows .er.ms { grid-template-columns: 1.2fr 1.2fr 70px 70px 32px; }

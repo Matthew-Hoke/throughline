@@ -7,10 +7,16 @@ const path = require('path');
 const L = require('../core/skilllab');
 const { extractJson } = require('../core/claude');
 
+const { cleanup } = require('./helpers');
+
 const TMP = path.join(__dirname, '.tmp');
+// every scratch folder this file makes is removed when its tests end
+const made = [];
+test.after(() => { for (const d of made) cleanup(d); });
 function setup() {
   fs.mkdirSync(TMP, { recursive: true });
   const root = fs.mkdtempSync(path.join(TMP, 'lab-'));
+  made.push(root);
   const src = path.join(__dirname, '..', 'skills');
   const cp = (a, b) => { fs.mkdirSync(b, { recursive: true }); for (const e of fs.readdirSync(a, { withFileTypes: true })) e.isDirectory() ? cp(path.join(a, e.name), path.join(b, e.name)) : fs.copyFileSync(path.join(a, e.name), path.join(b, e.name)); };
   cp(path.join(src, 'step-prompter'), path.join(root, 'skills', 'step-prompter'));

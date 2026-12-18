@@ -10,10 +10,16 @@ const L = require('../core/skilllab');
 const R = require('../core/results');
 const { extractJson } = require('../core/claude');
 
+const { cleanup } = require('./helpers');
+
 const TMP = path.join(__dirname, '.tmp');
+// every scratch folder this file makes is removed when its tests end
+const made = [];
+test.after(() => { for (const d of made) cleanup(d); });
 function setup() {
   fs.mkdirSync(TMP, { recursive: true });
   const root = fs.mkdtempSync(path.join(TMP, 'retire-'));
+  made.push(root);
   const src = path.join(__dirname, '..', 'skills');
   const cp = (a, b) => { fs.mkdirSync(b, { recursive: true }); for (const e of fs.readdirSync(a, { withFileTypes: true })) e.isDirectory() ? cp(path.join(a, e.name), path.join(b, e.name)) : fs.copyFileSync(path.join(a, e.name), path.join(b, e.name)); };
   cp(path.join(src, 'step-prompter'), path.join(root, 'skills', 'step-prompter'));
@@ -102,7 +108,13 @@ test('rollback restores the newest retired version and keeps the replaced one', 
   const p = L.promote({ root, skill: 'step-prompter', id });
   assert.equal(p.promoted, true);
   assert.match(L.skillText(path.join(root, 'skills', 'step-prompter')), /NEWRULE/);
-  const rb = L.rollback(root, 'step-prompter');
+  // Windows refuses the first two renames, as it can while a virus scan reads files just copied: the rollback still works
+  const real = fs.renameSync;
+  let busy = 2;
+  fs.renameSync = (a, b) => { if (busy-- > 0) throw Object.assign(new Error('busy'), { code: 'EPERM' }); return real(a, b); };
+  let rb;
+  try { rb = L.rollback(root, 'step-prompter'); } finally { fs.renameSync = real; }
+  assert.equal(busy, -2, 'two refusals, then both renames');
   assert.doesNotMatch(L.skillText(path.join(root, 'skills', 'step-prompter')), /NEWRULE/);
   assert.ok(fs.existsSync(rb.retiredTo), 'the rolled-back version is kept');
   assert.match(fs.readFileSync(path.join(rb.retiredTo, 'knowledge', '2026-02-02-new.md'), 'utf8'), /NEWRULE/);

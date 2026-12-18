@@ -12,6 +12,7 @@ const R = require('./results');
 const PE = require('./promptedits');
 const D = require('./drift');
 const SK = require('./skills');
+const AR = require('./architecture');
 const APP_ROOT = path.join(__dirname, '..');
 const { parseDiff, fileSummaries } = require('./diff');
 const { fromTrackerHtml, mergeKept } = require('./importer');
@@ -60,8 +61,8 @@ function createService({ root, settings = () => ({}) }) {
   }
   // tracked files of the repo, for finding a file named only by its name
   let tracked = { at: 0, dir: '', files: [] };
-  async function trackedFiles(dir) {
-    if (tracked.dir === dir && Date.now() - tracked.at < 60000) return tracked.files;
+  async function trackedFiles(dir, fresh = false) {
+    if (!fresh && tracked.dir === dir && Date.now() - tracked.at < 60000) return tracked.files;
     let files = [];
     try { files = (await G.git(dir, ['ls-files', '--cached', '--others', '--exclude-standard'])).split(/\r?\n/).filter(Boolean); } catch { files = []; }
     tracked = { at: Date.now(), dir, files };
@@ -77,8 +78,19 @@ function createService({ root, settings = () => ({}) }) {
     } catch { return null; }
   }
 
-  // a few facts about a folder, so Claude starts from what git already knows
-  async function projectFacts(dir) {
+  // the project map (core/architecture.js, no model): kept on the plan so the board shows it without a rescan.
+  // It reads git's list as it is now (with fresh: false, as of the last minute, for a board load), cut to the
+  // board's own folder when that is below the top of the repo. The owner's type comes from the plan's map, or
+  // from `from`, the map of the plan being replaced.
+  async function mapNow(plan, { override, from, fresh = true } = {}) {
+    const dir = repoDir(plan), t = await top(plan), a = from || (plan && plan.architecture) || {};
+    const rel = t ? path.relative(t, dir).replace(/\\/g, '/') : '', under = rel ? `${rel}/` : '';
+    const files = t && (await trackedFiles(t, fresh)).filter(f => f.startsWith(under)).map(f => f.slice(under.length));
+    return AR.map(dir, { files, override: override === undefined ? a.override : override });
+  }
+
+  // a few facts about a folder, so Claude starts from what git and the project map already know
+  async function projectFacts(dir, map) {
     const out = [];
     try {
       const names = fs.readdirSync(dir, { withFileTypes: true }).filter(e => !/^(\.git|node_modules|\.throughline|Library|Temp|obj|bin|dist|build)$/i.test(e.name)).slice(0, 40);
@@ -95,24 +107,26 @@ function createService({ root, settings = () => ({}) }) {
         if (log.length) out.push(`Recent commits:\n${log.map(c => `- ${c.date.slice(0, 10)} ${c.subject}`).join('\n')}`);
       } catch { /* no history */ }
     } else out.push('Not a git repository.');
+    if (map) out.push(AR.facts(map));
     return out.join('\n');
   }
 
-  // ---------------------------------------------------------------- steps for every task, in the background
-  // The board writes steps for each unfinished task that has none, one task at
-  // a time, saving each as it lands. One queue per board: the host that starts
-  // it (the desktop app or VS Code, both may be open) holds
-  // .throughline/autoplan.json while it works; the others only read it.
-  const AUTO = () => path.join(P.planDir(root), 'autoplan.json');
+  // ---------------------------------------------------------------- steps for chosen tasks, in the background
+  // The board writes steps and prompts only for the tasks the owner ticks (about $1-2 each), one task at a time,
+  // saving each as it lands. One queue per board: the host that starts it (the desktop app or VS Code, both may
+  // be open) holds .throughline/autoplan.json while it works; the others read it. Their Stop is a file of its own,
+  // autoplan.stop, which only the queue's host removes, so no save of the queue can overwrite it.
+  const AUTO = () => path.join(P.planDir(root), 'autoplan.json'), STOP = () => path.join(P.planDir(root), 'autoplan.stop');
   const STALE = 20 * 60000;
   let job = null;
   const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  const unstop = () => { try { fs.rmSync(STOP(), { force: true }); } catch { /* locked: the next start removes it */ } };
   function readAuto() { try { return JSON.parse(fs.readFileSync(AUTO(), 'utf8')); } catch { return null; } }
   function writeAuto(st) {
     fs.mkdirSync(P.planDir(root), { recursive: true });
     const tmp = `${AUTO()}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(st, null, 2));
-    fs.renameSync(tmp, AUTO());
+    P.renameRetry(tmp, AUTO());
   }
   function autoState() {
     const st = job ? job.st : readAuto();
@@ -121,8 +135,8 @@ function createService({ root, settings = () => ({}) }) {
     return { ...st, running: !!live };
   }
   const unplanned = plan => plan.tasks.filter(t => t.status !== 'done' && !(t.subtasks && t.subtasks.length));
-  // Steps are written just in time: only for tasks that start by tomorrow. A prompt written days ahead
-  // goes stale, and a fifth of the prompts written ahead were never run (review of 2026-12-02).
+  // Due now: tasks that start by tomorrow. The picker marks them, since a prompt written days ahead goes
+  // stale, and a fifth of the prompts written ahead were never run (review of 2026-12-02).
   const dueSoon = plan => unplanned(plan).filter(t => !(Number(t.start) > Number(plan.today || 1) + 1));
   // Which of a step's files were committed to after its prompt was written. One git call, no model.
   async function changedSince(plan, step) {
@@ -150,12 +164,11 @@ function createService({ root, settings = () => ({}) }) {
   }
   async function runQueue(j) {
     const st = j.st;
-    const save = () => { st.updatedAt = new Date().toISOString(); try { writeAuto(st); } catch { /* the next save tries again */ } };
+    const save = () => { if (fs.existsSync(STOP())) j.stop = st.stopAsked = true; st.updatedAt = new Date().toISOString(); try { writeAuto(st); } catch { /* the next save tries again */ } };
     const beat = setInterval(save, 60000);
     try {
       while (!j.stop && st.queue.length) {
         const now = P.load(root);
-        if (!now.autoSteps) { j.stop = true; break; } // stopped from another window
         const id = st.queue.shift();
         const t = now.tasks.find(x => x.id === id);
         if (!t || t.status === 'done' || (t.subtasks && t.subtasks.length)) { save(); continue; } // planned meanwhile
@@ -178,6 +191,7 @@ function createService({ root, settings = () => ({}) }) {
       st.finishedAt = new Date().toISOString();
       save();
       job = null;
+      unstop();
     }
   }
 
@@ -258,6 +272,10 @@ function createService({ root, settings = () => ({}) }) {
       metrics: plan ? P.metrics(plan) : null,
       git: gitInfo, claude: C.status(getSettings()), promptFlags, wordLimit: SUB.WORD_LIMIT,
       skillsHealth: skillsHealth(),
+      // a plan's own map, or with none (no plan, a plan made before the map, or a map made with older rules) one
+      // read now: cheap, and not saved
+      map: AR.current(plan && plan.architecture) || await mapNow(plan, { fresh: false }).catch(() => null), projectTypes: AR.list,
+      get mapFacts() { return AR.facts(this.map); }, // exactly what Claude gets from the map, for the welcome page
     };
   }
 
@@ -269,14 +287,18 @@ function createService({ root, settings = () => ({}) }) {
   const methods = {
     state,
 
-    'plan.init': ({ title, days } = {}) => { P.init(root, { title: title || path.basename(root), days: days || 14 }); return state(); },
+    'plan.init': async ({ title, days } = {}) => {
+      if (!P.exists(root)) { const p = P.blank({ title: title || path.basename(root), days: days || 14 }); p.architecture = await mapNow(p); P.save(root, p); }
+      return state();
+    },
 
-    'plan.importTracker': ({ html, overwrite = false }) => {
+    'plan.importTracker': async ({ html, overwrite = false }) => {
       if (P.exists(root) && !overwrite) throw bad('This folder already has a plan.');
       const imported = fromTrackerHtml(String(html || ''));
       const { missingDays } = imported;
       if (!imported.plan.tasks.length) throw bad('No tasks were found in that page. Is it a tracker page?');
-      const plan = mergeKept(P.exists(root) ? P.load(root) : null, imported.plan);
+      const old = loadOrNull(), plan = mergeKept(old, imported.plan);
+      plan.architecture = await mapNow(plan, { from: old && old.architecture }); // a fresh map, the owner's type kept
       P.save(root, plan);
       return { missingDays, tasks: plan.tasks.length, changes: plan.changes.length };
     },
@@ -652,34 +674,38 @@ function createService({ root, settings = () => ({}) }) {
       });
       return { ok: true };
     },
+    // left: open tasks with no steps (the picker's list); due: those of them that start by tomorrow
     'auto.status': () => {
       const plan = loadOrNull();
-      return { ...autoState(), on: !!(plan && plan.autoSteps), left: plan ? dueSoon(plan).map(t => t.id) : [], later: plan ? unplanned(plan).filter(t => !dueSoon(plan).includes(t)).map(t => t.id) : [] };
+      return { ...autoState(), left: plan ? unplanned(plan).map(t => t.id) : [], due: plan ? dueSoon(plan).map(t => t.id) : [] };
     },
-    // start (or join) the background queue; it also turns automatic steps on for this plan
+    // start (or join) the background queue for exactly the tasks chosen; with no ids nothing is written
     'auto.start': ({ ids } = {}) => {
-      if (autoState().running) return methods['auto.status']();
-      if (!C.status(getSettings()).available) throw bad('Claude Code is not available here, so steps cannot be written automatically.');
-      const plan = P.load(root);
-      const queue = (Array.isArray(ids) && ids.length ? plan.tasks.filter(t => ids.includes(t.id) && t.status !== 'done') : dueSoon(plan)).map(t => t.id);
-      if (!plan.autoSteps) mutate(p => { p.autoSteps = true; });
+      if (!Array.isArray(ids) || !ids.length) throw bad('Choose the tasks to write prompts for first.');
+      const joined = () => ({ ...methods['auto.status'](), joined: true }); // another window's queue: ids not added
+      if (autoState().running) return joined();
+      if (!C.status(getSettings()).available) throw bad('Claude Code is not available here, so prompts cannot be written.');
+      const want = new Set(ids.map(String));
+      const queue = unplanned(P.load(root)).filter(t => want.has(t.id)).map(t => t.id);
+      if (!queue.length) throw bad('Those tasks are finished or already have steps, so there is nothing to write.');
       const now = new Date().toISOString();
       const st = { running: true, pid: process.pid, startedAt: now, updatedAt: now, total: queue.length, queue, current: [], done: [], failed: [], cost: 0 };
       try {
         fs.mkdirSync(P.planDir(root), { recursive: true });
         fs.writeFileSync(AUTO(), JSON.stringify(st, null, 2), { flag: 'wx' });
       } catch {
-        if (autoState().running) return methods['auto.status'](); // another host has it
+        if (autoState().running) return joined(); // another host took it meanwhile
         writeAuto(st); // an old, finished or dead queue
       }
+      unstop(); // a Stop left from an earlier queue
       job = { st, stop: false };
       runQueue(job);
       return methods['auto.status']();
     },
+    // the queue ends after the task in hand; until then it still runs, marked stopAsked, so no second one starts
     'auto.stop': () => {
-      if (P.exists(root)) mutate(p => { p.autoSteps = false; });
-      if (job) job.stop = true;
-      else { const st = readAuto(); if (st && st.running) writeAuto({ ...st, running: false, stopped: true }); }
+      if (job) job.stop = job.st.stopAsked = true;
+      else { const st = readAuto(); if (st && st.running) { fs.writeFileSync(STOP(), ''); writeAuto({ ...st, stopAsked: true }); } }
       return { ok: true };
     },
 
@@ -798,11 +824,45 @@ function createService({ root, settings = () => ({}) }) {
       if (!(n >= 1 && n <= (u === 'Week' ? 104 : 365))) throw bad(u === 'Week' ? 'Give a timeframe of 1 to 104 weeks.' : 'Give a timeframe of 1 to 365 days.');
       if (P.exists(root) && !overwrite) throw bad('This folder already has a plan.');
       const dir = (await top(null)) || root;
-      const r = await C.makePlan({ cwd: dir, goal, days: n, unit: u, notes: String(notes || '').trim(), facts: await projectFacts(dir), helpers: helpers(null), settings: getSettings(), today: P.today() });
-      const plan = P.normalize({ ...r.plan, rev: P.exists(root) ? P.load(root).rev + 1 : 0, updated: P.today() });
+      const map = await mapNow(null, { from: (loadOrNull() || {}).architecture }); // the owner's type is kept
+      const r = await C.makePlan({ cwd: dir, goal, days: n, unit: u, notes: String(notes || '').trim(), facts: await projectFacts(dir, map), helpers: helpers(null), settings: getSettings(), today: P.today() });
+      const plan = P.normalize({ ...r.plan, architecture: map, rev: P.exists(root) ? P.load(root).rev + 1 : 0, updated: P.today() });
       if (!plan.tasks.length) throw bad('Claude did not return any tasks. Try again with a more concrete end goal.');
       P.save(root, plan);
       return { title: plan.title, tasks: plan.tasks.length, categories: plan.categories.length, milestones: plan.milestones.length, cost: r.cost };
+    },
+
+    // ---------------------------------------------------------------- project map
+    // Check the files again (no model, no cost) and keep the result on the plan. `type` is the owner's word
+    // on what the project is: a type id sets it, '' goes back to what the files say, left out keeps it.
+    'project.map': async ({ type } = {}) => {
+      if (type && !AR.isType(type)) throw bad('Unknown project type.');
+      const plan = loadOrNull(), m = await mapNow(plan, { override: type === undefined ? undefined : type || null });
+      if (plan) mutate(p => { p.architecture = m; });
+      return m;
+    },
+    // The map's restructure tasks for its recommended layout, added as normal tasks from today. A task
+    // already in the plan by name is not added again.
+    'project.addRestructure': async () => {
+      const plan = P.load(root), list = AR.tasksFor(AR.current(plan.architecture) || await mapNow(plan));
+      if (!list.length) throw bad('The project map has no restructure tasks: every part of the proven layout is in place, or the kind of project is not clear yet. Choose what it is, or check again.');
+      const { result } = mutate(p => {
+        const have = new Set(p.tasks.map(t => t.name.trim().toLowerCase()));
+        const cat = (p.categories.find(c => /restruct|refactor|\barch|tidy|clean ?up/i.test(`${c.id} ${c.name}`)) || p.categories.find(c => /build/i.test(`${c.id} ${c.name}`)) || p.categories[0]).id;
+        return list.filter(t => !have.has(t.name.toLowerCase())).map((t, i) => {
+          const day = Math.min(p.days, p.today + i);
+          return P.upsertTask(p, { cat, name: t.name, detail: t.detail, doneWhen: t.doneWhen, start: day, end: day, status: 'todo' });
+        });
+      });
+      return { ids: result, skipped: list.length - result.length };
+    },
+    // Does the structure suit the goal? Claude reads the code with the map as its reference, says why in a note
+    // (kept on the plan for the map panel) and proposes only the restructure tasks the goal needs.
+    'claude.checkFit': async () => {
+      const plan = P.load(root), m = AR.current(plan.architecture) || await mapNow(plan);
+      const r = await C.checkFit({ cwd: (await top(plan)) || root, plan, facts: AR.facts(m), settings: getSettings() });
+      mutate(p => { p.fitCheck = { note: r.note, tasks: r.tasks.length, at: new Date().toISOString() }; });
+      return r;
     },
 
     'claude.propose': async ({ goal }) => {

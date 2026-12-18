@@ -28,10 +28,16 @@ const P = require('../core/plan');
 const PE = require('../core/promptedits');
 const { createService } = require('../core/service');
 
+const { cleanup } = require('./helpers');
+
 const TMP = path.join(__dirname, '.tmp');
+// every scratch folder this file makes is removed when its tests end
+const made = [];
+test.after(() => { for (const d of made) cleanup(d); });
 function board() {
   fs.mkdirSync(TMP, { recursive: true });
   const root = fs.mkdtempSync(path.join(TMP, 'tuner-'));
+  made.push(root);
   const plan = P.normalize({ title: 'Demo', tasks: [
     { id: 'A-1', name: 'Login', subtasks: [{ id: 'S1', name: 'First', prompt: 'Goal: first.' }, { id: 'S2', name: 'Second', prompt: 'Goal: second.' }, { id: 'S3', name: 'Third', prompt: 'Goal: third.' }] },
     { id: 'A-2', name: 'Signup', doneWhen: 'it works' },

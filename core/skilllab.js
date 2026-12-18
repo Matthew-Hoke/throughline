@@ -8,6 +8,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { renameRetry } = require('./plan'); // Windows can refuse a rename for a moment after a copy
 
 const RUBRIC = [
   ['specific', 'Names the exact files, functions or places to work in; no vague verbs.'],
@@ -275,7 +276,7 @@ function promote({ root, skill, id, force = false }) {
   const m = meta(p.live), next = Math.floor(Number(m.version) || 0) + 1;
   const old = path.join(p.retired, `${skill}-v${m.version || 0}-${stamp()}`);
   fs.mkdirSync(p.retired, { recursive: true });
-  fs.renameSync(p.live, old);
+  renameRetry(p.live, old);
   copyDir(path.join(p.candidates, id), p.live);
   // experimenting notes that just won become adopted: only the ones this candidate added or changed. A note
   // that was already experimenting in the live skill was not what this test measured, so it stays as it is.
@@ -420,8 +421,8 @@ function rollback(root, skill) {
   if (!prev) throw new Error('Nothing to roll back to: no retired version.');
   const m = meta(p.live);
   const away = path.join(p.retired, `${skill}-v${m.version || 0}-rolledback-${stamp()}`);
-  fs.renameSync(p.live, away);
-  fs.renameSync(path.join(p.retired, prev), p.live);
+  renameRetry(p.live, away);
+  renameRetry(path.join(p.retired, prev), p.live);
   const pm = meta(p.live);
   write(path.join(p.live, 'skill.json'), JSON.stringify({ ...pm, restoredAt: stamp(), restoredFrom: prev, replaced: `v${m.version || 0}` }, null, 2));
   return { live: pm.version, retiredTo: away, restoredFrom: prev };

@@ -11,7 +11,10 @@ const { repo, cleanup } = require('./helpers');
 
 function fakeVscode(root) {
   const commands = {};
-  const posted = [];
+  // every message the extension posts; until() waits for one, however slow the machine (no clock)
+  const posted = [], waiting = [];
+  const post = m => { posted.push(m); for (const look of waiting.splice(0)) look(); };
+  const until = pred => new Promise(resolve => { const look = () => { const m = posted.find(pred); if (m) resolve(m); else waiting.push(look); }; look(); });
   let onMessage = null;
   const disposable = { dispose() {} };
   const panel = {
@@ -19,7 +22,7 @@ function fakeVscode(root) {
       cspSource: 'vscode-resource:',
       asWebviewUri: u => ({ toString: () => `vscode-resource:${u.fsPath.replace(/\\/g, '/')}` }),
       html: '',
-      postMessage: m => { posted.push(m); return Promise.resolve(true); },
+      postMessage: m => { post(m); return Promise.resolve(true); },
       onDidReceiveMessage: f => { onMessage = f; return disposable; },
     },
     reveal() {}, onDidChangeViewState: () => disposable, onDidDispose: () => disposable, title: '', iconPath: null,
@@ -43,17 +46,18 @@ function fakeVscode(root) {
       createStatusBarItem: () => ({ show() {}, hide() {}, text: '', tooltip: '', command: '' }),
       createWebviewPanel: () => panel,
       showInformationMessage: async () => undefined, showErrorMessage: async () => undefined,
-      showTextDocument: async (doc, opts) => { posted.push({ opened: doc.uri.fsPath, line: opts.selection.a[0] }); },
+      showTextDocument: async (doc, opts) => { post({ opened: doc.uri.fsPath, line: opts.selection.a[0] }); },
       showOpenDialog: async () => undefined,
       showInputBox: async () => 'Board',
     },
     commands: { registerCommand: (id, f) => { commands[id] = f; return disposable; }, executeCommand: async () => undefined },
     env: { clipboard: { writeText: async () => undefined } },
   };
-  return { api, commands, posted, panel, send: m => onMessage(m) };
+  return { api, commands, until, panel, send: m => onMessage(m) };
 }
 
-test('extension activates, renders the board page and answers requests', async t => {
+// a reply that never comes fails the test after a minute instead of hanging the run
+test('extension activates, renders the board page and answers requests', { timeout: 60000 }, async t => {
   const dir = repo('ext');
   t.after(() => cleanup(dir));
   const fake = fakeVscode(dir);
@@ -77,7 +81,7 @@ test('extension activates, renders the board page and answers requests', async t
   assert.match(html, /src="vscode-resource:[^"]*\/ui\/steps\.js"/, 'and the steps view');
   assert.doesNotMatch(html, /src="(?!vscode-resource:)[^"]*\.js"/, 'every script comes from the extension');
 
-  const until = async pred => { for (let i = 0; i < 200; i++) { const m = fake.posted.find(pred); if (m) return m; await new Promise(r => setTimeout(r, 25)); } throw new Error('no reply'); };
+  const { until } = fake;
   fake.send({ type: 'req', id: 1, method: 'state' });
   const res = await until(m => m.type === 'res' && m.id === 1);
   assert.equal(res.result.exists, true);

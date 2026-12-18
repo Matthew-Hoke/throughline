@@ -192,7 +192,7 @@ function activate(ctx) {
       if (!P.exists(root)) {
         const title = await vscode.window.showInputBox({ prompt: 'Plan title', value: path.basename(root) });
         if (title === undefined) return;
-        P.init(root, { title: title || path.basename(root) });
+        await useRoot(root).svc.handle('plan.init', { title: title || path.basename(root) }); // maps the project too
       }
       openBoard(ctx, { root });
       updateStatus();

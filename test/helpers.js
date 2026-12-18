@@ -11,8 +11,11 @@ const TMP = path.join(__dirname, '.tmp');
 fs.mkdirSync(TMP, { recursive: true });
 process.env.GIT_CEILING_DIRECTORIES = TMP;
 
+// a new folder each call: the count keeps two calls with one name in the same millisecond apart, even when a
+// Windows lock stopped the cleanup of the first
+let made = 0;
 function freshDir(name) {
-  const d = path.join(TMP, `${name}-${process.pid}-${Date.now()}`);
+  const d = path.join(TMP, `${name}-${process.pid}-${Date.now()}-${++made}`);
   fs.mkdirSync(d, { recursive: true });
   return d;
 }

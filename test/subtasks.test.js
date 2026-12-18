@@ -331,54 +331,100 @@ test('make a plan: Claude\'s answer becomes a plan the board can trust', async t
   await assert.rejects(svc.handle('claude.makePlan', { goal: 'Ship', amount: 14 }), /already has a plan/);
 });
 
-test('steps for every task: one background queue per board', async t => {
+// a new board for the queue tests, with a stand-in for Claude that writes two steps a task (BUILD-2 fails). With
+// hold, each task waits until the test calls go(), so a Stop lands while a task is in hand, however slow the machine.
+async function queueBoard(t, name, { hold = false } = {}) {
   const C = require('../core/claude');
-  const keep = { status: C.status, breakdownTask: C.breakdownTask };
-  t.after(() => Object.assign(C, keep));
+  const keep = { status: C.status, breakdownTask: C.breakdownTask }, calls = [], dir = freshDir(name);
+  let go = () => {};
+  const held = hold ? new Promise(r => { go = r; }) : null;
+  t.after(() => { go(); Object.assign(C, keep); cleanup(dir); });
   C.status = () => ({ available: true, mode: 'cli', cli: 'stand-in' });
-  const calls = [];
   C.breakdownTask = async ({ task }) => {
     calls.push(task.id);
-    await new Promise(r => setTimeout(r, 15));
+    if (held) await held;
     if (task.id === 'BUILD-2') throw new Error('Claude stumbled');
     return { steps: [{ name: 'Do it', prompt: 'Do it.' }, { name: 'Check it', prompt: 'Check it.' }], note: 'Two steps.', cost: 0.5 };
   };
-  const dir = freshDir('auto');
-  t.after(() => cleanup(dir));
-  const svc = createService({ root: dir, settings: {} });
-  await svc.handle('plan.init', { title: 'A', days: 3 });
-  await svc.handle('tasks.addMany', { tasks: [{ cat: 'build', name: 'One', start: 1 }, { cat: 'build', name: 'Two', start: 1 }, { cat: 'build', name: 'Three', start: 2 }, { cat: 'ship', name: 'Shipped', start: 1 }] });
+  const svc = createService({ root: dir, settings: { mode: 'off' } }); // the real Claude Code never starts
+  await svc.handle('plan.init', { title: name, days: 5 });
+  return { calls, dir, svc, go };
+}
+// waits for the queue to end, however slow the machine; a queue that never ends fails here, not in a later check
+const idle = async svc => { for (let i = 0; (await svc.handle('auto.status')).running; i++) { assert.ok(i < 2000, 'the queue never ended'); await new Promise(r => setTimeout(r, 10)); } };
+
+test('prompts are written only for the tasks chosen, in one background queue per board', async t => {
+  const { calls, dir, svc } = await queueBoard(t, 'auto');
+  await svc.handle('tasks.addMany', { tasks: [{ cat: 'build', name: 'One', start: 1 }, { cat: 'build', name: 'Two', start: 1 }, { cat: 'build', name: 'Three', start: 2 }, { cat: 'build', name: 'Later', start: 4 }, { cat: 'ship', name: 'Shipped', start: 1 }] });
   await svc.handle('task.status', { id: 'SHIP-1', status: 'done' });
   let st = await svc.handle('auto.status');
-  assert.deepEqual(st.left, ['BUILD-1', 'BUILD-2', 'BUILD-3'], 'finished tasks need no steps');
-  assert.equal(st.on, false);
+  assert.deepEqual(st.left, ['BUILD-1', 'BUILD-2', 'BUILD-3', 'BUILD-4'], 'the picker lists open tasks with no steps');
+  assert.deepEqual(st.due, ['BUILD-1', 'BUILD-2', 'BUILD-3'], 'due now: they start by tomorrow');
   assert.equal(st.running, false);
+
+  // no choice, no prompts
+  await assert.rejects(svc.handle('auto.start'), /Choose the tasks/);
+  await assert.rejects(svc.handle('auto.start', { ids: [] }), /Choose the tasks/);
+  await assert.rejects(svc.handle('auto.start', { ids: ['SHIP-1', 'NOPE'] }), /nothing to write/, 'finished and unknown tasks are left out');
+  assert.equal((await svc.handle('auto.status')).running, false);
 
   // another window (a live process) already runs the queue: this one joins it
   const lock = path.join(dir, '.throughline', 'autoplan.json');
   fs.writeFileSync(lock, JSON.stringify({ running: true, pid: process.ppid, startedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), total: 3, queue: ['BUILD-2', 'BUILD-3'], current: ['BUILD-1'], done: [], failed: [], cost: 0 }));
-  st = await svc.handle('auto.start');
+  st = await svc.handle('auto.start', { ids: ['BUILD-1'] });
   assert.equal(st.running, true);
+  assert.equal(st.joined, true, 'the picker says the ticked tasks were not added');
   assert.deepEqual(st.current, ['BUILD-1']);
   assert.deepEqual(calls, [], 'no second queue');
   fs.unlinkSync(lock);
 
-  st = await svc.handle('auto.start');
+  st = await svc.handle('auto.start', { ids: ['BUILD-4', 'BUILD-2', 'SHIP-1'] });
   assert.equal(st.running, true);
-  assert.equal(st.on, true);
-  for (let i = 0; i < 200 && (await svc.handle('auto.status')).running; i++) await new Promise(r => setTimeout(r, 15));
+  assert.equal(st.total, 2);
+  await idle(svc);
   st = await svc.handle('auto.status');
-  assert.equal(st.running, false);
-  assert.deepEqual(calls, ['BUILD-1', 'BUILD-2', 'BUILD-3']);
-  assert.deepEqual(st.done.map(d => d.id), ['BUILD-1', 'BUILD-3']);
+  assert.deepEqual(calls, ['BUILD-2', 'BUILD-4'], 'exactly the chosen open tasks, in plan order');
+  assert.deepEqual(st.done.map(d => d.id), ['BUILD-4']);
   assert.deepEqual(st.failed.map(d => d.id), ['BUILD-2'], 'one failure does not stop the rest');
-  assert.equal(st.cost, 1);
-  assert.deepEqual(st.left, ['BUILD-2']);
+  assert.equal(st.cost, 0.5);
+  assert.deepEqual(st.left, ['BUILD-1', 'BUILD-2', 'BUILD-3'], 'tasks not chosen get no steps');
   const plan = P.load(dir);
-  assert.equal(plan.tasks.find(x => x.id === 'BUILD-1').subtasks.length, 2);
-  assert.equal(plan.autoSteps, true, 'the plan remembers: new tasks get steps too');
-  await svc.handle('auto.stop');
-  assert.equal(P.load(dir).autoSteps, false);
+  assert.equal(plan.tasks.find(x => x.id === 'BUILD-4').subtasks.length, 2);
+  assert.equal(plan.tasks.find(x => x.id === 'BUILD-1').subtasks, undefined);
+  assert.equal(plan.autoSteps, undefined, 'the plan holds no switch that writes prompts later');
+});
+
+test('nothing restarts on load: an old plan with autoSteps on writes no prompts', async t => {
+  const { calls, dir, svc } = await queueBoard(t, 'auto-old');
+  const raw = JSON.parse(fs.readFileSync(P.planPath(dir), 'utf8'));
+  raw.autoSteps = true;
+  raw.tasks = [{ id: 'BUILD-1', cat: 'build', name: 'Due', start: 1 }];
+  fs.writeFileSync(P.planPath(dir), JSON.stringify(raw));
+  assert.equal((await svc.handle('state')).plan.autoSteps, undefined, 'the old flag is dropped when the plan is read');
+  const a = await svc.handle('auto.status');
+  assert.equal(a.running, false);
+  assert.equal(a.on, undefined);
+  await new Promise(r => setTimeout(r, 40));
+  assert.deepEqual(calls, []);
+  await svc.handle('status.update', { latest: 'saved' });
+  assert.equal(JSON.parse(fs.readFileSync(P.planPath(dir), 'utf8')).autoSteps, undefined, 'and gone from the file at the next save');
+});
+
+test('a Stop from another window ends the queue after the task in hand', async t => {
+  const { calls, dir, svc, go } = await queueBoard(t, 'auto-stop', { hold: true });
+  await svc.handle('tasks.addMany', { tasks: ['One', 'Two', 'Three', 'Four'].map(name => ({ cat: 'build', name, start: 1 })) });
+  await svc.handle('auto.start', { ids: ['BUILD-1', 'BUILD-3', 'BUILD-4'] });
+  const lock = path.join(dir, '.throughline', 'autoplan.json'), read = () => JSON.parse(fs.readFileSync(lock, 'utf8'));
+  await createService({ root: dir, settings: { mode: 'off' } }).handle('auto.stop'); // the other window
+  assert.deepEqual([read().running, read().stopAsked], [true, true], 'still running while it finishes its task, so a Start elsewhere joins it');
+  fs.writeFileSync(lock, JSON.stringify({ ...read(), stopAsked: undefined })); // a save of the queue landed just after the Stop
+  go();
+  await idle(svc);
+  const st = await svc.handle('auto.status');
+  assert.deepEqual(calls, ['BUILD-1']);
+  assert.equal(st.stopped, true);
+  assert.deepEqual(st.queue, ['BUILD-3', 'BUILD-4'], 'the rest stays unwritten');
+  assert.equal(fs.existsSync(path.join(dir, '.throughline', 'autoplan.stop')), false, 'the Stop is used up');
 });
 
 test('drafted steps can be kept as the task\'s own', async t => {

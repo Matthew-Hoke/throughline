@@ -53,10 +53,10 @@ read from a commit or from a snapshot of uncommitted work.
 
 | Page | What it shows |
 |---|---|
-| Flow | Each day (or stage) is a circle, with a ring showing how much is done. Its tasks sit around it, done on the left and to do on the right. Each task's size shows its lines of work, real once done and estimated before. Scroll to zoom, drag to move, click a circle to zoom into that day, press F to fit. A "Next up" list gives the order of work. |
+| Flow | Each day (or stage) is a circle, with a ring showing how much is done. Its tasks sit around it, done on the left and to do on the right. Each task's size shows its lines of work, real once done and estimated before. Scroll to zoom, drag to move, click a circle to zoom into that day, press F to fit. A "Next up" list gives the order of work. **Write prompts for tasks…** lists the open tasks with no steps: tick the ones you want (or All, or Due now) and Claude writes their steps and prompts in the background, about $1–2 a task. Nothing is written by itself. The same list is in Plan settings. |
 | Task view | Click a task to open it over the whole window. Its steps run top to bottom. Opening a step shows its prompt (Copy, Edit, Undo last rewrite), its code (where the change goes, and the lines changed), and **Changes you want** (Claude rewrites the prompt with your changes, or adds them word for word). "Break into steps with Claude" writes 6 to 12 small steps from the code. Related tasks are listed on the left. |
 | Status | The day you're on, the latest news, progress overall and per kind of work, what's waiting on you, and the decisions the plan rests on. |
-| Map | Kind of work → task → release. |
+| Map | Kind of work → task → release. Below it, the **project map**: what kind of project the code is (one of ten, read from its files and manifests, no Claude usage), the evidence, how that kind differs from the others and its common mistakes, and which parts of the proven layout for it are in place or missing. It states facts and gives no verdict. *This is a…* corrects the kind, *Check again* reads the files again, and *Add restructure tasks to plan* adds one task for each missing part, as normal tasks (once; only when the board is sure of the kind). Whether the structure suits your goal is Claude's call: it judges that when it makes a plan, and **Check fit with Claude** asks it any time (one Claude call). Claude reads the code, says why in a note shown here, and proposes restructure tasks only if the goal needs them, for you to pick. |
 | Timeline | All days, one band per kind of work. |
 | Days | A card per day. Change a task's status on the card. |
 | Reference | Tables and figures that came with the plan. |
@@ -174,7 +174,7 @@ Throughline talks to Claude in two directions. Both use the Claude Code login yo
 
 | Folder | What it is |
 |---|---|
-| `core/` | Plan file, git reader, diff parser, Claude bridge, importer, and the request handler both apps use |
+| `core/` | Plan file, git reader, diff parser, Claude bridge, importer, project map (`architecture.js` and its data, `architectures.json`), and the request handler both apps use |
 | `ui/` | The board itself (HTML, CSS, JavaScript; IBM Plex fonts under the SIL Open Font License) |
 | `app/` | Desktop app (Electron) |
 | `vscode/` | VS Code extension |

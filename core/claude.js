@@ -186,6 +186,16 @@ Reply with only a JSON object, no other text:
   return { tasks, note: String(j.note || ''), cost: r.cost };
 }
 
+// Does the project's structure suit its goal? The board's project map (facts) is the reference; Claude reads the
+// code, says why in the note and proposes only the restructure the goal needs (none when it fits).
+function checkFit({ cwd, plan, facts, settings }) {
+  return proposeTasks({ cwd, plan, settings, goal: [
+    `a check of whether the structure of this project suits its end goal: ${[plan.title, plan.lede].filter(Boolean).join('. ')}`,
+    `The board's own check of the files (it can be wrong, so read the code to confirm):\n${facts}`,
+    'In the note, say in two or three plain sentences whether the structure fits the goal, and if not, what does not fit and why. Propose tasks only for restructuring the goal really needs, as early as the plan allows; when the structure fits, propose none.',
+  ].join('\n') });
+}
+
 async function estimateTasks({ cwd, plan, tasks, settings }) {
   const P = require('./plan');
   const cats = Object.fromEntries(plan.categories.map(c => [c.id, c.name]));
@@ -441,6 +451,7 @@ async function makePlan({ cwd, goal, days, unit = 'Day', notes = '', facts = '',
     '- waiting: 0-4 questions or choices only the owner can settle',
     '- decisions: 2-5 assumptions the plan rests on {label, value, note}',
     '- analysis: a table of the project as it is: one row per main part {part, where (folders or files), state (works, half done, missing), note}',
+    'The project map above is the board\'s check of the files, not a verdict. Judge from the goal and the code whether the structure suits the goal; where it does not, say so in decisions and plan only the restructure the goal needs, as early tasks. Otherwise keep the layout the code has.',
     'Keep the load even: no more than about ' + (unit === 'Week' ? '25' : '6') + ' hours of estimated work per ' + unit.toLowerCase() + '.',
     '', 'Reply with only a JSON object, no other text:',
     '{"title": "...", "tag": "...", "lede": "<one sentence: the goal and how the plan gets there>", "categories": [{"id": "...", "name": "...", "blurb": "..."}], "milestones": [{"id": "...", "name": "...", "when": "...", "day": 1, "gate": false}], "tasks": [{"cat": "...", "name": "...", "short": "...", "start": 1, "end": 1, "feeds": "...", "detail": "...", "doneWhen": "...", "status": "todo", "estimate": {"lines": 0, "hours": 0}, "after": []}], "latest": "...", "waiting": ["..."], "decisions": [{"label": "...", "value": "...", "note": "..."}], "analysis": [{"part": "...", "where": "...", "state": "...", "note": "..."}]}',
@@ -507,5 +518,5 @@ function shapePlan(j, { goal, days, unit, today }) {
   return plan;
 }
 
-module.exports = { status, run, cliArgs, draftChange, ask, proposeTasks, estimateTasks, breakdownTask, breakdownRequest, parseBreakdown, refineStep, makePlan, shapePlan, extractJson, findCli, SYSTEM, SYSTEM_NO_TOOLS, READ_TOOLS, LOOK_TOOLS, LOOK_QUOTED, lessonsBlock, PROMPT_RULES, HOLD_RULE, DONE_RULE, promptRules, promptSource, sourceFor, prefsBlock };
+module.exports = { status, run, cliArgs, draftChange, ask, proposeTasks, checkFit, estimateTasks, breakdownTask, breakdownRequest, parseBreakdown, refineStep, makePlan, shapePlan, extractJson, findCli, SYSTEM, SYSTEM_NO_TOOLS, READ_TOOLS, LOOK_TOOLS, LOOK_QUOTED, lessonsBlock, PROMPT_RULES, HOLD_RULE, DONE_RULE, promptRules, promptSource, sourceFor, prefsBlock };
 

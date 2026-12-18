@@ -190,17 +190,12 @@
       if (box) { box.innerHTML = commitsBody(); refill(box); }
     } catch (e) { fail(e); }
   }
-  // steps for every task, in the background: start it when the plan asks for it, show its progress
-  let autoTimer, autoTried = 0;
+  // the background queue's progress. It only ever runs for the tasks ticked in the picker: nothing here starts it.
+  let autoTimer;
   async function checkAuto() {
     clearTimeout(autoTimer);
     try {
-      let a = await call('auto.status');
-      const failed = new Set((a.failed || []).map(f => f.id));
-      if (!a.running && a.on && S.st.claude.available && a.left.some(id => !failed.has(id)) && Date.now() - autoTried > 10 * 60000) {
-        autoTried = Date.now();
-        a = await call('auto.start');
-      }
+      const a = await call('auto.status');
       const was = S.auto;
       S.auto = a;
       if (flow) flow.updateAuto();
@@ -223,7 +218,7 @@
     if (!st.exists) { $('#app').innerHTML = welcome(); setView('details'); return; }
     const p = st.plan;
     $('#app').innerHTML = [
-      headerHtml(p), statusHtml(p, st), mapHtml(p), timelineHtml(p), daysHtml(p), referenceHtml(p),
+      headerHtml(p), statusHtml(p, st), mapHtml(p), projectMapHtml(), timelineHtml(p), daysHtml(p), referenceHtml(p),
       wipHtml(), changesHtml(p), commitsHtml(), claudeHtml(p),
       `<footer>Plan file <code>.throughline/plan.json</code> · revision ${p.rev} · updated ${esc(p.updated)}${p.repo ? ` · code from <code>${esc(p.repo)}</code>` : ''}${st.git.isRepo ? ` · branch <code>${esc(st.git.branch)}</code> at <code>${esc(st.git.head)}</code>` : ''}</footer>`,
     ].join('');
@@ -283,6 +278,7 @@
       <span class="eyebrow">No plan here yet</span>
       <h2>Start a board for ${esc(st.name)}</h2>
       <p class="muted">Throughline keeps its plan in <code>.throughline/plan.json</code> inside this folder${st.git.isRepo ? `, next to the git repository (branch ${esc(st.git.branch)})` : ''}. Nothing else in the project is changed.</p>
+      ${st.map ? `<div class="pm-make"><span class="k">Project map</span><p>This folder reads as ${typeLine(st.map)}.${st.claude.available ? ' These lines from the map go to Claude with the plan request, word for word. Claude also reads the code itself and judges whether the structure suits your goal.' : ''}</p><pre class="pm-tree">${esc(st.mapFacts)}</pre></div>` : ''}
       ${st.claude.available ? `<form data-form="make-plan" class="make-plan">
         <h3>Let Claude make the plan</h3>
         <p class="muted small">Claude reads the project to see what it is, what already works and what is left, then lays out the work from today to your end goal: kinds of work, releases, and tasks on their days with sizes and checks. You can change all of it afterwards.</p>
@@ -425,6 +421,34 @@
         <button class="btn primary" data-act="new-task">Add a task</button></div>
       <figure><div class="scroll map"><svg viewBox="0 0 ${W} ${Math.ceil(H)}" role="img" aria-label="Connection map: kinds of work, their tasks, and the release each task feeds.">${out.join('')}</svg></div>
       <figcaption>${p.tasks.length} tasks${counts ? `: ${counts}` : ''}.</figcaption></figure>
+    </section>`;
+  }
+
+  // ---- project map: what kind of project the code is and how its folders fit the layout that kind grows best in
+  // (core/architecture.js, no model). Whether that suits the goal is Claude's call: Check fit with Claude. A plan
+  // made before the map gets one read on each load and saved only by Check again or This is a…
+  const typeLine = m => (m && m.type ? `<b>${esc(m.name)}</b> (${esc(m.category)}), ${m.override ? 'as you set it' : `${esc(m.confidence)} confidence`}` : 'no clear kind of project yet');
+  function projectMapHtml() {
+    const m = S.st.map, fc = S.st.exists && S.st.plan.fitCheck, types = S.st.projectTypes || [], ty = m && m.category !== 'Monorepo' && types.find(t => t.id === m.type);
+    const tname = id => esc((types.find(t => t.id === id) || { name: 'nothing clear' }).name);
+    const pick = `<label class="pm-type">This is a<select class="in" data-act="map-type" aria-label="What kind of project this is"><option value="">what the files say${m && m.detected ? `: ${tname(m.detected)}` : ''}</option>${types.map(t => `<option value="${esc(t.id)}" title="${esc(t.blurb)}"${m && m.override === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>`;
+    const fitBtn = S.st.claude.available && S.st.exists ? `<button class="btn claude" data-act="map-fit" title="Claude reads the code and says whether its structure suits the plan's goal, and proposes restructure tasks only if the goal needs them. Uses Claude.">Check fit with Claude</button>` : '';
+    const tools = `<span class="btns"><button class="btn ghost" data-act="map-scan">Check again</button>${pick}${fitBtn}${m && (m.restructure || []).length ? `<button class="btn primary" data-act="map-tasks" title="${esc(`Adds: ${m.restructure.join('; ')}`)}">Add restructure tasks to plan</button>` : ''}</span>`;
+    const headRow = (title, sub) => `<div class="sec-row"><div class="sec-head"><span class="eyebrow">Project map · read from the files, no Claude usage</span><h2>${title}</h2><p>${sub}</p></div>${tools}</div>`;
+    if (!m) return `<section id="project-map" data-tab="map">${headRow('Not checked yet', 'Check the files to see what kind of project this is and how its folders fit a proven layout.')}</section>`;
+    const fit = m.fit ? `<ul class="pm-fit">${m.fit.items.map(i => `<li><span class="${i.found ? 'st-done">✓' : 'no">✗'}</span> <code>${esc(i.need)}</code> <span class="muted">${i.found ? `found ${esc(i.found)}` : 'missing'}</span></li>`).join('')}</ul>` : '<p class="muted small">Choose what the project is to see how it fits.</p>';
+    return `<section id="project-map" data-tab="map">
+      ${headRow(m.type ? esc(m.name) : 'No clear kind of project', `${typeLine(m)} · ${m.files} files, ${m.code} of them code · checked ${esc(new Date(m.checkedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}${m.override && m.detected !== m.override ? ` · the files point to ${tname(m.detected)}` : ''}`)}
+      ${fc ? `<div class="ask"><span class="k">Claude's fit check · ${esc(new Date(fc.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</span><p>${esc(fc.note || 'No note.')}${fc.tasks ? ` <span class="muted small">${fc.tasks} restructure task${fc.tasks === 1 ? '' : 's'} proposed.</span>` : ''}</p></div>` : ''}
+      <div class="decisions pm-grid">
+        <div class="decision"><h4>Why it reads as this</h4>${m.evidence.length ? `<ul>${m.evidence.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : '<p class="muted small">No signal was strong enough.</p>'}
+          ${m.runnerUp ? `<p class="small muted">Runner-up: ${esc(m.runnerUp.name)}</p>` : ''}
+          ${m.parts.length ? `<p class="small">Parts: ${m.parts.map(x => `<code>${esc(x.path)}</code> ${esc(x.name || 'unclear')}`).join(' · ')}</p>` : ''}</div>
+        ${ty ? `<div class="decision"><h4>How this kind differs</h4><p class="small"><b>${esc(ty.name)}</b>: ${esc(ty.blurb)} ${esc(ty.family)}</p><p class="small">${esc(ty.differs)}</p>
+          <p class="small muted">Made for: ${ty.outcomes.map(esc).join('; ')}.</p><h4>Common mistakes</h4><ul>${ty.mistakes.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+        <div class="decision"><h4>Fit${m.fit ? `: ${esc(m.fit.layout)}` : ''}</h4>${fit}</div>
+      </div>
+      ${m.layout ? `<figure><pre class="pm-tree">${m.layout.tree.map(esc).join('\n')}</pre><figcaption><b>${esc(m.layout.name)}</b>${m.layout.type === 'monorepo' ? '' : ` · proven for ${tname(m.layout.type)}`}. ${m.layout.why.map(esc).join(' ')} Throughline never moves a file.</figcaption></figure>` : ''}
     </section>`;
   }
 
@@ -904,6 +928,8 @@
         <div class="btns"><button class="btn ghost" type="button" data-act="row-add" data-kind="ms">Add a release</button></div></div>
       <div class="f"><span class="k">Decisions the plan rests on (label · decision · note)</span><div class="edit-rows" data-rows="dec">${p.decisions.map(decRow).join('')}</div>
         <div class="btns"><button class="btn ghost" type="button" data-act="row-add" data-kind="dec">Add a decision</button></div></div>
+      ${S.st.claude.available ? `<div class="f"><span class="k">Step prompts</span><p class="small muted">Claude writes steps and prompts only for the tasks you tick, never by itself (about $1–2 a task).</p>
+        <div class="btns"><button class="btn claude" type="button" data-act="auto-pick">Choose tasks to write prompts for…</button></div></div>` : ''}
       <div class="btns"><span style="flex:1"></span><button class="btn ghost" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
     async f => {
       const slug = (s, used) => { let b = s.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 12) || 'x'; let id = b, n = 2; while (used.has(id)) id = `${b}${n++}`; used.add(id); return id; };
@@ -925,6 +951,7 @@
     d.addEventListener('click', e => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
+      if (b.dataset.act === 'auto-pick') promptPicker().catch(fail); // opens over the settings, which keep their edits
       if (b.dataset.act === 'row-del') b.closest('.er').remove();
       if (b.dataset.act === 'row-add') {
         const box = $(`[data-rows=${b.dataset.kind}]`, d);
@@ -949,6 +976,40 @@
       try { await askClaude({ question: q, changeId, taskId }); } catch { /* the answer in the thread says what went wrong */ }
       return 'keep';
     });
+  }
+
+  // Choose the tasks Claude writes steps and prompts for: open tasks with no steps, any number of them. Only the
+  // ticked ones go to the queue (core/service.js auto.start); nothing is written for the rest.
+  async function promptPicker() {
+    const a = S.auto = await call('auto.status');
+    if (a.running) { toast(`Claude is still writing prompts (${a.done.length + a.failed.length} of ${a.total} done). Wait for it, or press Stop in the Flow view.`, true); return; }
+    const list = S.st.plan.tasks.filter(t => a.left.includes(t.id)).sort((x, y) => x.start - y.start);
+    if (!list.length) { toast('Every open task already has steps.'); return; }
+    const due = new Set(a.due);
+    const d = dialog(`${head('Write prompts for chosen tasks', 'Step prompts')}
+      <p class="muted small">Claude reads the code and writes 6 to 12 steps, each with its prompt, for every task you tick. It works through them one at a time in the background. Nothing is written for a task you leave unticked.</p>
+      <div class="btns"><span class="k">Tick</span><button class="btn ghost sm" type="button" data-pick="all">All</button><button class="btn ghost sm" type="button" data-pick="due">Due now (${due.size})</button><button class="btn ghost sm" type="button" data-pick="none">None</button></div>
+      <div class="picks tall">${list.map(t => `<label><input type="checkbox" name="pick" value="${esc(t.id)}"${due.has(t.id) ? ' data-due="1"' : ''}><span class="pid">${esc(t.id)}</span><span>${esc(t.name)}</span><span class="dim">${esc(days(t))}${due.has(t.id) ? ' · due now' : ''}</span></label>`).join('')}</div>
+      <div class="btns"><span class="small" data-count></span><span style="flex:1"></span><button class="btn ghost" value="cancel" formnovalidate>Cancel</button><button class="btn claude" value="go" data-go></button></div>`,
+    async f => {
+      const ids = checked(f, 'pick'); // none ticked: the button is off, and the service refuses an empty list
+      const r = await call('auto.start', { ids });
+      toast(r.joined ? 'Another window is already writing prompts, so the ticked tasks were not added. Choose them again when it ends.'
+        : `Claude is writing prompts for ${ids.length} task${ids.length === 1 ? '' : 's'} in the background, one at a time. Each task's steps appear as soon as they are written.`, r.joined);
+      checkAuto();
+    });
+    const count = () => {
+      const n = checked(d, 'pick').length, go = $('[data-go]', d);
+      $('[data-count]', d).textContent = n ? `${n} ticked · about $${n}–${2 * n} of Claude usage, a few minutes each` : 'None ticked';
+      go.textContent = `Write prompts for ${n} task${n === 1 ? '' : 's'}`;
+      go.disabled = !n;
+    };
+    d.addEventListener('change', count);
+    d.addEventListener('click', e => {
+      const b = e.target.closest('[data-pick]');
+      if (b) { for (const i of $$('input[name=pick]', d)) i.checked = b.dataset.pick === 'all' || (b.dataset.pick === 'due' && !!i.dataset.due); count(); }
+    });
+    count();
   }
 
   // ------------------------------------------------------------------ reference
@@ -1031,15 +1092,16 @@
         case 'refresh': cache.clear(); await load(); toast('Reloaded'); break;
         case 'refresh-wip': await loadWorking(); break;
         case 'open-folder': await call('host.openFolder'); break;
-        case 'auto-start': {
-          autoTried = Date.now();
-          S.auto = await call('auto.start');
-          if (flow) flow.updateAuto();
-          toast(`Claude is writing steps for ${S.auto.queue.length + S.auto.current.length} tasks in the background, one at a time (a few minutes and about $1–2 each). Each task's steps appear as soon as they are written.`);
-          checkAuto();
+        case 'auto-pick': await promptPicker(); break;
+        case 'map-scan': await call('project.map'); toast('Project map checked again'); await load(); break;
+        case 'map-fit': {
+          a.disabled = true; a.textContent = 'Claude is checking…'; // the panel is drawn again by load()
+          try { S.proposals = await call('claude.checkFit'); } finally { await load(); }
+          if (S.proposals.tasks.length) { setView('claude'); toast('Claude proposed restructure tasks: pick the ones to add.'); } else { S.proposals = null; toast('Claude found nothing to restructure for this goal.'); }
           break;
         }
-        case 'auto-stop': await call('auto.stop'); toast('Stopped. The steps written so far stay.'); await checkAuto(); break;
+        case 'map-tasks': { const r = await call('project.addRestructure'); toast(r.ids.length ? `Added ${r.ids.join(', ')}${r.skipped ? ` (${r.skipped} already in the plan)` : ''}` : 'Those restructure tasks are already in the plan.'); await load(); break; }
+        case 'auto-stop': await call('auto.stop'); toast('Stopping after the task in hand. The steps written so far stay.'); await checkAuto(); break;
         case 'import-tracker': { const r = await call('host.importTracker'); if (r) { toast(`Imported ${r.tasks} tasks and ${r.changes} change notes`); await load(); } break; }
         case 'goto-task': gotoTask(id); break;
         case 'goto-change': e.preventDefault(); goto(`change-${id}`); break;
@@ -1083,6 +1145,10 @@
         el.className = `st-select st-${el.value}`;
         await call('task.status', { id: el.dataset.id, status: el.value });
         toast(`${el.dataset.id} is now ${LABEL[el.value]}`);
+        await load();
+      } else if (el.matches('[data-act=map-type]')) {
+        const m = await call('project.map', { type: el.value });
+        toast(el.value ? `Marked as ${m.name}` : `Back to what the files say: ${m.name || 'no clear type'}`);
         await load();
       } else if (el.matches('[data-act=sel-file]')) {
         if (el.checked) S.sel.add(el.dataset.path); else S.sel.delete(el.dataset.path);
