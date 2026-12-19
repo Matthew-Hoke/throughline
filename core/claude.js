@@ -188,9 +188,12 @@ Reply with only a JSON object, no other text:
 
 // Does the project's structure suit its goal? The board's project map (facts) is the reference; Claude reads the
 // code, says why in the note and proposes only the restructure the goal needs (none when it fits).
+// The goal judged is the one the owner typed (plan.goal), never the title and summary Claude wrote itself.
 function checkFit({ cwd, plan, facts, settings }) {
+  const goal = String(plan.goal || '').trim();
+  if (!goal) throw new Error('This plan has no end goal in the owner\'s words. Ask for it before checking the fit.');
   return proposeTasks({ cwd, plan, settings, goal: [
-    `a check of whether the structure of this project suits its end goal: ${[plan.title, plan.lede].filter(Boolean).join('. ')}`,
+    `a check of whether the structure of this project suits the end goal the owner wrote, in their words: "${goal}"`,
     `The board's own check of the files (it can be wrong, so read the code to confirm):\n${facts}`,
     'In the note, say in two or three plain sentences whether the structure fits the goal, and if not, what does not fit and why. Propose tasks only for restructuring the goal really needs, as early as the plan allows; when the structure fits, propose none.',
   ].join('\n') });

@@ -1,382 +1,1533 @@
 {
-  "version": 5,
-  "source": "brain/research/project-architectures.md",
-  "note": [
-    "How a program reads this file.",
-    "signals.files: a file name or glob, matched at any depth. A name with a slash matches the end of a path (config/routes.rb). A name starting with / matches only at the top of the folder (/index.html).",
-    "signals.deps: a package name in a manifest (detect.manifests). In package.json read dependencies and devDependencies. In other manifests a dep matches when the name appears as a whole word: not next to a letter, digit, _, . or -. Go module paths also match with /v2 and the like after them.",
-    "signals.keys: file:key. JSON files: a dotted key path that exists. TOML files: a [table] header with that name.",
-    "signals.folders: a folder name, or the end of a folder path (data/raw).",
-    "signals.exts: the end of a file path, any case (.tsx, .blade.php, Dockerfile, .circleci/config.yml). Weight 1, so a file of this kind alone never names the type.",
-    "layout.must: each entry is in place when any of its |-separated paths exists. Paths are relative to the unit, case-insensitive. A trailing / means a folder, * is one name, **/ is any depth. Check git's file list; for paths without * also check the disk, since data/ and models/ are often ignored by git.",
-    "tasks: the restructure tasks toward a layout. must: the index of the layout.must entry a task builds; a task is offered only while that entry is missing.",
-    "Facts only: the board never judges whether the goal and the code fit. Claude does that (Make a plan, Check fit with Claude), with this file as its reference. Throughline never moves a file."
-  ],
-  "categories": [
-    { "id": "web-apps", "name": "Web apps", "blurb": "Run in a browser. A fix can ship in minutes.", "types": ["full-stack-web", "web-frontend"] },
-    { "id": "installed-apps", "name": "Installed apps", "blurb": "Installed on a phone or computer. Updates go through a store or an installer.", "types": ["mobile", "desktop"] },
-    { "id": "services", "name": "Services and platforms", "blurb": "Run on servers with no screen of their own. Other code depends on them staying up.", "types": ["backend-api", "devops-infra"] },
-    { "id": "data-ai", "name": "Data and AI", "blurb": "Success is a number on data: a report, a fresh dataset, a model's score.", "types": ["data-ml"] },
-    { "id": "dev-tools", "name": "Tools and libraries", "blurb": "Made for developers: run in a terminal or imported by other code.", "types": ["cli-scripts", "library-sdk"] },
-    { "id": "games", "name": "Games", "blurb": "A real-time loop on an engine. Checked by playing.", "types": ["game-dev"] }
-  ],
-  "types": [
-    {
-      "id": "full-stack-web",
-      "name": "Full-stack web app",
-      "category": "web-apps",
-      "blurb": "Browser UI, server, login and database in one codebase.",
-      "differs": "Owns its data and login, unlike a front end, and ships its own UI, unlike an API. If a phone app or partners need the API, split it out.",
-      "outcomes": ["a working product with accounts and saved data", "shipped fast by a small team", "one codebase for UI, server and data"],
-      "signals": {
-        "files": ["next.config.*", "nuxt.config.*", "remix.config.*", "config/routes.rb", "manage.py", "artisan", "_ViewImports.cshtml", "_Imports.razor", "templates/*.html"],
-        "deps": ["next", "nuxt", "@sveltejs/kit", "@remix-run/node", "@remix-run/react", "@react-router/dev", "@redwoodjs/core", "blitz", "rails", "django", "laravel/framework", "symfony/framework-bundle", "next-auth", "@auth/core", "@trpc/server", "ejs", "pug", "express-handlebars", "hbs", "nunjucks", "flask-login"],
-        "folders": ["app/api", "pages/api", "src/app/api", "app/controllers", "app/views", "resources/views", "db/migrate"],
-        "exts": [".erb", ".cshtml", ".razor", ".blade.php", ".ejs", ".pug", ".hbs", ".njk", ".jinja", ".j2", ".twig"]
-      },
-      "layout": {
-        "name": "Modular monolith, by feature",
-        "why": ["Each feature keeps its pages, server code and data together, so a change stays in one folder.", "Teams can own features without stepping on each other.", "A feature can move to its own app later without a rewrite."],
-        "tree": [
-          "src/app/                 routes and pages, kept thin",
-          "src/modules/<feature>/   ui, server, db, tests for one feature",
-          "src/shared/              login, db client, config, ui kit",
-          "db/migrations/           (or prisma/, db/migrate/)",
-          "e2e/                     browser tests",
-          ".env.example             setting names, no values"
-        ],
-        "must": ["src/modules/*/|src/features/*/|modules/*/|features/*/|app/modules/*/|packages/*/", "db/migrations/|**/migrations/|db/migrate/|prisma/|firebase.json", "e2e/|tests/|test/|spec/|**/*.test.*|**/*.spec.*|**/test_*.py", ".env.example|.env.sample"]
-      },
-      "mistakes": ["business rules in route handlers or UI components", "database calls from many components", "no migrations folder", "server-only code or secrets pulled into the browser bundle", "microservices before there are teams"],
-      "tasks": [
-        { "name": "Group code by feature", "must": 0, "doneWhen": "Each feature, such as accounts or billing, has one folder with its pages, server code and tests." },
-        { "name": "Track database changes as migrations", "must": 1, "doneWhen": "The schema lives in a migrations folder, and a fresh database builds from it in one command." },
-        { "name": "List settings in .env.example", "must": 3, "doneWhen": "Every setting the app reads is named in .env.example with no real values, and .env is ignored by git." }
-      ]
-    },
-    {
-      "id": "web-frontend",
-      "name": "Web front end",
-      "category": "web-apps",
-      "blurb": "A single-page app or static site that talks to an API it does not own.",
-      "differs": "Uses an API it does not own. If it needs its own login, database or server code, it is a full-stack app.",
-      "outcomes": ["a fast, accessible UI in every browser", "pages that load quickly", "a client for someone else's API"],
-      "signals": {
-        "files": ["vite.config.*", "angular.json", "astro.config.*", "svelte.config.*", "vue.config.*", "webpack.config.*", "gatsby-config.*", "docusaurus.config.*", "hugo.toml", "eleventy.config.*", ".eleventy.js", "/index.html", "public/index.html"],
-        "deps": ["react", "react-dom", "vue", "svelte", "@angular/core", "solid-js", "preact", "lit", "astro", "gatsby", "@docusaurus/core", "vitepress", "@11ty/eleventy", "react-router-dom", "vue-router", "@reduxjs/toolkit", "zustand", "pinia", "@tanstack/react-query"],
-        "folders": ["src/components", "src/pages", "src/views", "src/hooks", "src/features"],
-        "exts": [".tsx", ".jsx", ".vue", ".svelte", ".html", ".css"]
-      },
-      "layout": {
-        "name": "By feature (Angular style guide)",
-        "why": ["Folders follow features, not file kinds, so a screen's parts sit together.", "Shared UI and the API client live in one place, so screens stay alike.", "A feature can be removed or handed to another team by its folder."],
-        "tree": ["src/app/                  routing, providers, shell", "src/features/<feature>/   components, state, api calls, tests", "src/shared/ui/            buttons, inputs, layout", "src/shared/api/           the one API client", "src/assets/", "e2e/"],
-        "must": ["src/features/*/|src/modules/*/|src/app/*/|features/*/", "src/shared/|src/lib/|src/common/|src/core/", "e2e/|tests/|test/|__tests__/|cypress/|playwright.config.*|**/*.test.*|**/*.spec.*"]
-      },
-      "mistakes": ["folders by file kind that grow to hundreds of files", "API calls scattered through components", "everything in global state", "very large components", "secrets in front-end env files, which ship to the browser"],
-      "tasks": [
-        { "name": "Group components by feature", "must": 0, "doneWhen": "Each feature has a folder under src/features/ with its components, state and tests." },
-        { "name": "Move shared UI to src/shared/ui", "must": 1, "doneWhen": "Buttons, inputs and layout pieces live in src/shared/ui/, and features import them from there." }
-      ]
-    },
-    {
-      "id": "mobile",
-      "name": "Mobile app",
-      "category": "installed-apps",
-      "blurb": "An app for phones and tablets, native or cross-platform.",
-      "differs": "Installed and reviewed by a store, so a fix cannot ship in minutes. Touch, small screens and battery limits, unlike desktop.",
-      "outcomes": ["an app in the App Store and Play Store", "works offline", "smooth to use", "uses the camera, location or notifications"],
-      "signals": {
-        "files": ["AndroidManifest.xml", "Info.plist", "project.pbxproj", "Podfile", "eas.json", "metro.config.*"],
-        "deps": ["react-native", "expo", "flutter", "@capacitor/core", "@ionic/react", "@ionic/angular", "@ionic/vue", "com.android.application", "androidx.compose.ui", "UseMaui"],
-        "keys": ["app.json:expo"],
-        "folders": ["android", "ios", "lib/screens", "lib/widgets", "app/src/main"],
-        "exts": [".dart", ".swift", ".kt"]
-      },
-      "layout": {
-        "name": "UI and data layers with feature modules (Android guide)",
-        "why": ["Screens only show state; data comes through repositories, so the app works offline and is easy to test.", "Feature modules build and test on their own, so a big app stays quick to build.", "Data flows one way, so bugs are easy to trace."],
-        "tree": [
-          "app/                  entry and navigation",
-          "feature/<name>/       screens and view models",
-          "core/data/            repositories, one source of truth",
-          "core/network/         API client",
-          "core/database/        local storage for offline",
-          "core/designsystem/    shared UI",
-          "# Flutter: lib/features/<f>/{presentation,domain,data}, lib/core/"
-        ],
-        "must": ["feature/*/|features/*/|lib/features/*/|src/features/*/", "core/data/|lib/core/|src/core/|src/data/|lib/data/|**/repositories/", "test/|tests/|__tests__/|**/src/test/|**/*Tests/|**/*_test.dart|**/*.test.*"]
-      },
-      "mistakes": ["network calls inside screens", "API models used directly as UI state", "one giant module that builds slowly", "secrets in the app bundle", "no local data layer, so it breaks offline"],
-      "tasks": [
-        { "name": "Add a data layer", "must": 1, "doneWhen": "Screens get data only from repositories in core/data/, and no screen makes a network call." },
-        { "name": "Split the app into feature folders", "must": 0, "doneWhen": "Each feature has its own folder or module with its screens and view models." }
-      ]
-    },
-    {
-      "id": "desktop",
-      "name": "Desktop app or editor extension",
-      "category": "installed-apps",
-      "blurb": "An app installed on Windows, macOS or Linux, or an extension inside a host app.",
-      "differs": "Full file and system access, installers and updates, unlike web. An extension lives by its host app's rules and releases.",
-      "outcomes": ["runs offline on the user's machine", "opens and saves files", "tray, shortcuts and system menus", "installs and updates itself"],
-      "signals": {
-        "files": ["tauri.conf.json", "electron-builder.yml", "electron-builder.json", "forge.config.*", "Package.appxmanifest"],
-        "deps": ["electron", "electron-builder", "@electron-forge/cli", "@tauri-apps/api", "@tauri-apps/cli", "tauri", "@types/vscode", "UseWPF", "UseWinUI", "UseWindowsForms", "Microsoft.WindowsAppSDK", "Avalonia", "PySide6", "PyQt5", "PyQt6", "Qt5", "Qt6", "wxPython", "javafx-controls", "github.com/wailsapp/wails"],
-        "keys": ["package.json:engines.vscode", "package.json:contributes", "manifest.json:manifest_version"],
-        "folders": ["src-tauri", "src/main", "src/renderer", "src/preload", "renderer", "electron"],
-        "exts": [".xaml", ".iss", ".wxs", ".ui"]
-      },
-      "layout": {
-        "name": "Main, bridge and UI apart, over a core with no UI",
-        "why": [
-          "Logic lives in a core with no UI, so it is tested without opening a window.",
-          "The UI reaches the system only through a short list of messages, which keeps it safe.",
-          "The same core can serve more than one host, like a desktop app and an editor extension."
-        ],
-        "tree": [
-          "src/main/        windows, files, menus, updates",
-          "src/preload/     the narrow bridge to the UI",
-          "src/renderer/    UI: features/, shared/",
-          "src/shared/      the list of messages between main and UI",
-          "packages/core/   logic with no UI, tested alone",
-          "build/           icons, installer settings",
-          "tests/",
-          "# .NET: App.sln, src/App (views), src/App.Core, tests/"
-        ],
-        "must": ["src/main/|main/|electron/|src-tauri/|app/main.*|**/extension.*", "src/renderer/|renderer/|src/ui/|ui/|**/ui/|**/views/|**/*.xaml", "packages/core/|core/|src/core/|**/core/|src/shared/|**/*.Core/", "tests/|test/|**/*.test.*|**/*.spec.*|**/*Tests/"]
-      },
-      "mistakes": ["logic inside UI code, so it can't be tested without a window", "Node turned on in the UI, or the whole IPC exposed", "no single file listing the messages between main and UI", "no update path", "a main file thousands of lines long", "paths written for one system only"],
-      "tasks": [{ "name": "Move logic out of the UI into a core", "must": 2, "doneWhen": "The core folder has no UI imports, and its tests run without opening a window." }]
-    },
-    {
-      "id": "backend-api",
-      "name": "Back-end API or service",
-      "category": "services",
-      "blurb": "A server with no UI of its own that web apps, phone apps or partners call.",
-      "differs": "No UI: the contract is the product. It runs and holds state, unlike a library.",
-      "outcomes": ["a stable contract others rely on", "correct data", "uptime and scale", "security"],
-      "signals": {
-        "files": ["openapi.yaml", "openapi.yml", "openapi.json", "swagger.yaml", "swagger.json", "*.proto", "schema.prisma", "alembic.ini", "knexfile.*", "ormconfig.*"],
-        "deps": ["express", "fastify", "koa", "@nestjs/core", "@hapi/hapi", "hono", "fastapi", "flask", "djangorestframework", "starlette", "aiohttp", "spring-boot-starter-web", "spring-boot-starter-webflux", "ktor-server-core", "Microsoft.NET.Sdk.Web", "Microsoft.AspNetCore.OpenApi", "Swashbuckle.AspNetCore", "github.com/gin-gonic/gin", "github.com/labstack/echo", "github.com/go-chi/chi", "github.com/gofiber/fiber", "google.golang.org/grpc", "@grpc/grpc-js", "@apollo/server", "graphql-yoga", "strawberry-graphql", "actix-web", "axum", "pg", "mysql2", "mongoose", "mongodb", "prisma", "@prisma/client", "typeorm", "sequelize", "drizzle-orm", "knex", "sqlalchemy", "psycopg2", "psycopg2-binary", "psycopg", "asyncpg", "pymongo", "gorm.io/gorm", "github.com/jackc/pgx", "diesel", "sqlx", "Microsoft.EntityFrameworkCore", "hibernate-core", "celery", "bullmq", "kafkajs", "amqplib", "firebase", "@supabase/supabase-js", "appwrite", "aws-amplify", "pocketbase", "convex", "@clerk/clerk-react", "@auth0/auth0-react"],
-        "folders": ["handlers", "controllers", "repositories", "migrations", "alembic"],
-        "exts": [".proto"]
-      },
-      "layout": {
-        "name": "Modular monolith, one module per domain",
-        "why": [
-          "Each domain, such as users or orders, owns its routes, rules and data access, so changes stay local.",
-          "Rules sit apart from the framework and the database, so they can be tested alone.",
-          "A module can become its own service later; split only when teams need separate deploys."
-        ],
-        "tree": [
-          "src/modules/<domain>/   routes, rules, data access, tests",
-          "src/shared/             db, auth, config, logging",
-          "api/openapi.yaml        the contract (or proto/)",
-          "migrations/",
-          "tests/integration/      against a real test database",
-          "deploy/                 Dockerfile, chart or manifests",
-          "# Go: cmd/<service>/main.go, internal/<domain>/",
-          "# .NET: src/App.Web, src/App.Core, src/App.Infrastructure, tests/"
-        ],
-        "must": ["src/modules/*/|modules/*/|internal/*/|app/modules/*/", "api/openapi.yaml|**/openapi.*|**/swagger.*|**/*.proto|**/*.graphql|api/", "migrations/|**/migrations/|db/migrate/|alembic/|prisma/migrations/", "tests/|test/|spec/|**/src/test/|**/*_test.*|**/*.test.*|**/*.spec.*|**/test_*.py", "Dockerfile|**/Dockerfile|deploy/"]
-      },
-      "mistakes": ["fat route handlers", "clean-architecture layers on a tiny API", "two services sharing one database", "no API versions", "secrets in code", "tests that mock the database everywhere", "microservices run by one team"],
-      "tasks": [
-        { "name": "Split code into domain modules", "must": 0, "doneWhen": "Each domain, such as users or orders, has a folder under src/modules/ with its routes, rules, data access and tests." },
-        { "name": "Write down the API contract", "must": 1, "doneWhen": "api/openapi.yaml (or a .proto file) lists every endpoint with its request and reply." },
-        { "name": "Build and run from a Dockerfile", "must": 4, "doneWhen": "The service builds and starts from its Dockerfile, with settings read from the environment." }
-      ]
-    },
-    {
-      "id": "devops-infra",
-      "name": "Infrastructure and deploys",
-      "category": "services",
-      "blurb": "Code that builds, deploys and runs other code: cloud setup, pipelines, containers.",
-      "differs": "The outcome is a running environment, not a feature. Mistakes destroy things, so plan before apply. Often an infra/ folder inside another project.",
-      "outcomes": ["the same environment every time", "safe deploys and rollbacks", "secrets kept out of code", "cost and uptime under control"],
-      "signals": {
-        "files": ["*.tf", "*.bicep", ".terraform.lock.hcl", "Pulumi.yaml", "Chart.yaml", "kustomization.yaml", "helmfile.yaml", "skaffold.yaml", "serverless.yml", "cdk.json", "ansible.cfg"],
-        "deps": ["aws-cdk-lib", "@pulumi/pulumi", "pulumi", "cdktf", "ansible"],
-        "folders": [".github/workflows", "terraform", "infra", "infrastructure", "k8s", "kubernetes", "helm", "charts", "envs", "environments", "playbooks"],
-        "exts": [".tf", ".tfvars", ".hcl", ".bicep", "dockerfile", "compose.yml", "compose.yaml", "jenkinsfile", ".gitlab-ci.yml", "azure-pipelines.yml", ".circleci/config.yml", "bitbucket-pipelines.yml", ".travis.yml", "buildspec.yml", "appspec.yml", "cloudbuild.yaml", "app.yaml", "fly.toml", "render.yaml", "procfile", "netlify.toml", "vercel.json", "firebase.json", "wrangler.toml", "amplify.yml", "railway.json"]
-      },
-      "layout": {
-        "name": "Shared modules with one folder per environment (Terraform standard)",
-        "why": [
-          "Shared modules are written once and used by every environment, so dev and prod stay alike.",
-          "Each environment keeps its own state, so a mistake in dev can't touch prod.",
-          "Changes go through a pipeline that shows the plan before anything is applied."
-        ],
-        "tree": [
-          "modules/<name>/       main.tf, variables.tf, outputs.tf, README.md",
-          "envs/dev/             uses the modules, own state",
-          "envs/staging/",
-          "envs/prod/",
-          ".github/workflows/    plan on pull request, apply after merge",
-          "docs/runbooks/",
-          "# Kubernetes: k8s/base/ and k8s/overlays/<env>/, or charts/<app>/"
-        ],
-        "must": ["modules/*/|**/modules/*/|charts/*/|k8s/base/|**/base/kustomization.yaml", "envs/*/|environments/*/|live/*/|**/overlays/*/|**/envs/*/", ".github/workflows/|.gitlab-ci.yml|Jenkinsfile|azure-pipelines.yml|pipelines/"]
-      },
-      "mistakes": ["one state file for every environment", "environment folders copied instead of shared modules", "secrets in tfvars or YAML", "changes made by hand in the cloud console", "no plan review in CI", "one huge pipeline file"],
-      "tasks": [
-        { "name": "Turn repeated setup into modules", "must": 0, "doneWhen": "Shared pieces live in modules/<name>/ with main.tf, variables.tf, outputs.tf and a README." },
-        { "name": "Give each environment its own folder and state", "must": 1, "doneWhen": "envs/dev, envs/staging and envs/prod each use the modules and keep separate state." },
-        { "name": "Show the plan before applying", "must": 2, "doneWhen": "Every pull request runs a plan in CI, and apply runs only after merge." }
-      ]
-    },
-    {
-      "id": "data-ml",
-      "name": "Data, pipeline or ML project",
-      "category": "data-ai",
-      "blurb": "Notebooks, data pipelines, analysis, and model training and serving.",
-      "differs": "Success is a number on data, not a reply to a request. Data, not code, is the big changing thing.",
-      "outcomes": ["an answer: an analysis or report", "a dataset that stays correct", "a model that can be rebuilt the same way and served"],
-      "signals": {
-        "files": ["dbt_project.yml", "dvc.yaml", "MLproject", "environment.yml"],
-        "deps": ["pandas", "polars", "apache-beam", "scikit-learn", "torch", "tensorflow", "keras", "jax", "pyspark", "transformers", "xgboost", "lightgbm", "statsmodels", "mlflow", "dvc", "apache-airflow", "dagster", "prefect", "dbt-core", "jupyter", "jupyterlab", "matplotlib", "seaborn", "langchain", "llama-index"],
-        "folders": ["notebooks", "data/raw", "data/processed", "data/interim", "dags", "pipelines", "experiments", "mlruns"],
-        "exts": [".ipynb", ".parquet", ".onnx", ".pt", ".safetensors"]
-      },
-      "layout": {
-        "name": "Cookiecutter Data Science, with a pipeline",
-        "why": ["Raw data stays read-only, so every result can be rebuilt from the start.", "Code moves out of notebooks into src/, so it can be tested and reused.", "Each stage runs on its own, so a weekly job can be scheduled and checked."],
-        "tree": [
-          "data/raw/            never edited, often outside git",
-          "data/processed/",
-          "notebooks/           numbered: 1.0-explore.ipynb",
-          "src/<pkg>/           data, features, models, evaluation",
-          "pipelines/           the steps that run again (or dags/, dbt models/)",
-          "configs/",
-          "models/              trained model files, or a registry",
-          "tests/"
-        ],
-        "must": ["data/raw/", "notebooks/", "src/", "pipelines/|pipeline/|dags/|flows/|dvc.yaml|dbt_project.yml|Makefile", "tests/|test/|**/test_*.py|**/*_test.py"]
-      },
-      "mistakes": ["all logic in notebooks with hidden state", "raw data edited in place", "no fixed seeds or recorded data version", "data and model files in git", "training and serving code copied twice", "no held-out test set", "paths that only work on one machine"],
-      "tasks": [
-        { "name": "Keep raw data read-only", "must": 0, "doneWhen": "Raw files sit in data/raw/, nothing writes there, and every later file is made by code." },
-        { "name": "Move notebook code into src", "must": 2, "doneWhen": "Cleaning, features and training are functions in src/ that the notebooks import." },
-        { "name": "Make the run repeatable", "must": 3, "doneWhen": "One command rebuilds the results from raw data, with fixed seeds and the data version written down." }
-      ]
-    },
-    {
-      "id": "cli-scripts",
-      "name": "Command-line tool or scripts",
-      "category": "dev-tools",
-      "blurb": "A program run in a terminal: a tool with commands, or automation scripts.",
-      "differs": "Has an entry point and a user, unlike a library. Runs and exits, unlike a back end.",
-      "outcomes": ["a repeated job done in one command", "clear exit codes", "output other tools can read", "easy to install"],
-      "signals": {
-        "files": ["__main__.py", "cli.py", "cli.js", "cli.ts"],
-        "deps": ["commander", "yargs", "@oclif/core", "oclif", "meow", "cac", "inquirer", "click", "typer", "fire", "docopt", "console_scripts", "github.com/spf13/cobra", "github.com/urfave/cli", "clap", "picocli", "System.CommandLine"],
-        "keys": ["package.json:bin", "pyproject.toml:project.scripts"],
-        "folders": ["bin", "cmd", "commands", "scripts"],
-        "exts": [".sh", ".bash", ".ps1", ".bat", ".cmd"]
-      },
-      "layout": {
-        "name": "Thin CLI over a core, one file per command",
-        "why": ["The work sits in a core with no terminal code, so it is tested without running the CLI.", "One file per command keeps each command small and easy to find.", "Other programs can import the core later without a rewrite."],
-        "tree": [
-          "bin/<tool>.js            entry: reads arguments, calls a command",
-          "src/commands/<cmd>.js    one file per command",
-          "src/core/                the real work, no terminal code",
-          "test/",
-          "README.md                install, and one example per command",
-          "# Go: cmd/<tool>/main.go, internal/commands/, internal/<logic>/",
-          "# Python: src/<tool>/cli.py, src/<tool>/core/, tests/, [project.scripts] in pyproject.toml"
-        ],
-        "must": ["bin/|cmd/*/|**/cli.*|**/__main__.py|src/main.rs", "src/commands/|**/commands/|**/core/|internal/", "tests/|test/|**/*_test.*|**/*.test.*|**/test_*.py", "README.md|README*"]
-      },
-      "mistakes": ["one script of thousands of lines", "logic inside the argument parsing, so it can't be tested", "errors swallowed and exit code 0 on failure", "deletes without a --dry-run", "paths and secrets written into the script"],
-      "tasks": [{ "name": "Separate the core from the command line", "doneWhen": "The real work is in functions under src/core/ (or internal/) that tests call without running the CLI.", "must": 1 }]
-    },
-    {
-      "id": "library-sdk",
-      "name": "Library, SDK or package",
-      "category": "dev-tools",
-      "blurb": "Code made for other code to import: a package, an SDK, a component kit.",
-      "differs": "No UI and no process of its own. Success is other people's code still working after an update.",
-      "outcomes": ["a stable public API others build on", "clear version numbers", "docs and examples", "other people's code keeps working after updates"],
-      "signals": { "files": ["*.gemspec", "*.nuspec", ".changeset/config.json"], "keys": ["package.json:exports", "package.json:types", "Cargo.toml:lib"], "folders": ["examples", "benchmarks", ".changeset"] },
-      "layout": {
-        "name": "src layout with a small public API",
-        "why": ["Only the entry file is public, so internals can change without breaking users.", "Tests run against the built package, which catches packaging mistakes.", "A changelog and version rules tell users what each update changes."],
-        "tree": ["src/<pkg>/      public entry (index.ts or __init__.py) and internals", "tests/          run against the built package", "examples/", "docs/", "CHANGELOG.md", "LICENSE", "# A family of packages: packages/<pkg>/{src,test,package.json}"],
-        "must": ["src/|packages/*/src/", "tests/|test/|**/*.test.*|**/*_test.*|**/test_*.py", "CHANGELOG.md|CHANGELOG*|.changeset/", "LICENSE|LICENSE*|COPYING*", "README.md|README*"]
-      },
-      "mistakes": ["internals exposed as public API", "flat layout, so tests pass on the source but fail on the installed package", "no changelog or version rules", "heavy dependencies forced on users", "app-specific code inside the library"],
-      "tasks": [
-        { "name": "Move code into a src layout", "must": 0, "doneWhen": "Code sits under src/<package>/, and tests run against the built package." },
-        { "name": "Keep a changelog and version rules", "must": 2, "doneWhen": "CHANGELOG.md lists each release, and version numbers follow semantic versioning." }
-      ]
-    },
-    {
-      "id": "game-dev",
-      "name": "Game",
-      "category": "games",
-      "blurb": "A real-time game built on an engine (Unity, Unreal, Godot) or a framework.",
-      "differs": "A real-time loop with a frame budget, checked by playing. The engine sets the structure more than in any other type.",
-      "outcomes": ["fun to play", "a steady frame rate", "an easy way to add content", "builds for each platform"],
-      "signals": {
-        "files": ["project.godot", "*.uproject", "ProjectSettings/ProjectVersion.txt", "conf.lua", "Content.mgcb"],
-        "deps": ["pygame", "phaser", "bevy", "raylib", "pixi.js", "Godot.NET.Sdk"],
-        "folders": ["Assets", "ProjectSettings", "Content", "addons", "scenes"],
-        "exts": [".gd", ".tscn", ".tres", ".unity", ".prefab", ".asmdef", ".uasset", ".umap"]
-      },
-      "layout": {
-        "name": "By feature: each scene with its script and art",
-        "why": ["Each feature keeps its scene, script and art together, so it can be moved or reused.", "Scenes work on their own and talk through signals or events, so one change doesn't break others.", "Large art files go through Git LFS, so the repo stays fast."],
-        "tree": [
-          "features/player/     player.tscn, player.gd, sprites/",
-          "features/enemies/",
-          "ui/",
-          "autoload/            a few global services",
-          "resources/           game data: items, levels",
-          "addons/              third-party plugins, kept apart",
-          "tests/",
-          "# Unity: Assets/_Project/{Scripts,Prefabs,Scenes,Art,Audio}, one .asmdef per area"
-        ],
-        "must": ["features/*/|Assets/_Project/|Assets/Features/*/|Source/*/", ".gitattributes", "tests/|test/|Assets/Tests/|**/Tests/|**/*.test.*"]
-      },
-      "mistakes": ["one GameManager that does everything", "scenes that reach up the tree for other nodes", "folders by file kind at scale", "big binary files in git without LFS", "movement tied to frame rate", "engine files edited outside the editor"],
-      "tasks": [
-        { "name": "Group scenes, scripts and art by feature", "must": 0, "doneWhen": "Each feature, such as the player, enemies or UI, has one folder with its scenes, scripts and art." },
-        { "name": "Track large files with Git LFS", "must": 1, "doneWhen": ".gitattributes sends art, audio and models to LFS, and no big binary sits in plain git." }
-      ]
-    }
-  ],
-  "monorepo": {
-    "name": "Monorepo: apps and packages",
-    "why": ["Each app and shared package has its own folder and its own tests.", "Shared code is imported from packages/, not copied.", "Builds and tests run only for what changed."],
-    "tree": ["apps/<name>/       things that run: web, api, mobile, worker", "packages/<name>/   shared code: ui, db, config, core", "infra/             deploy files for every app", "package.json       workspaces (or pnpm-workspace.yaml, go.work)"],
-    "must": ["apps/*/|services/*/", "packages/*/|libs/*/"],
-    "tasks": [
-      { "name": "Move each app into its own folder under apps/", "must": 0, "doneWhen": "Each thing that runs, such as the web app, the API or a game, has its own folder under apps/ and starts on its own." },
-      { "name": "Move shared code into packages/", "must": 1, "doneWhen": "Code used by more than one app lives in packages/<name>/ and is imported from there, not copied." }
-    ]
+ "version": 6,
+ "source": "brain/research/project-architectures.md",
+ "note": [
+  "How a program reads this file.",
+  "signals.files: a file name or glob, matched at any depth. A name with a slash matches the end of a path (config/routes.rb). A name starting with / matches only at the top of the folder (/index.html).",
+  "signals.deps: a package name in a manifest (detect.manifests). In package.json read dependencies and devDependencies. In other manifests a dep matches when the name appears as a whole word: not next to a letter, digit, _, . or -. Go module paths also match with /v2 and the like after them.",
+  "signals.keys: file:key. JSON files: a dotted key path that exists. TOML files: a [table] header with that name.",
+  "signals.folders: a folder name, or the end of a folder path (data/raw).",
+  "signals.exts: the end of a file path, any case (.tsx, .blade.php, Dockerfile, .circleci/config.yml). Weight 1, so a file of this kind alone never names the type.",
+  "layout.must: each entry is in place when any of its |-separated paths exists. Paths are relative to the unit, case-insensitive. A trailing / means a folder, * is one name, **/ is any depth. Check git's file list; for paths without * also check the disk, since data/ and models/ are often ignored by git.",
+  "tasks: the restructure tasks toward a layout. must: the index of the layout.must entry a task builds; a task is offered only while that entry is missing.",
+  "Facts only: the board never judges whether the goal and the code fit. Claude does that (Make a plan, Check fit with Claude), with this file as its reference. Throughline never moves a file."
+ ],
+ "categories": [
+  {
+   "id": "web-apps",
+   "name": "Web apps",
+   "blurb": "Run in a browser. A fix can ship in minutes.",
+   "types": [
+    "full-stack-web",
+    "web-frontend"
+   ]
   },
-  "detect": {
-    "how": [
-      "Units: the whole project folder is scored at once, so a monorepo's apps add up to one type. Each folder matched by units is also scored alone and listed as a part. When the parts are of two or more types (and the owner has not set one), the project is named by its parts and checked against the monorepo layout.",
-      "Score each type with weights. Drop types below min.",
-      "over: when both types are left and the first matched a file, dep or key, drop the second.",
-      "pairs: when both types are left, they become one type with their scores added.",
-      "last: these types count only when no other type is left.",
-      "The type with the top score is the unit's code type. On a tie, the type listed first in types wins.",
-      "Scripts: when no type reaches min, the unit has at most scripts.max code files, and at least scripts.min files (and half the code) end in one of cli-scripts exts or are scripts.top files at the top of the unit, it is a folder of scripts, at low confidence. A bigger folder stays unclear, since the layout checks would then ask a few loose scripts to become a CLI."
-    ],
-    "units": ["apps/*", "packages/*", "services/*", "libs/*"],
-    "manifests": ["package.json", "requirements*.txt", "pyproject.toml", "Pipfile", "environment.yml", "setup.py", "setup.cfg", "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts", "*.csproj", "*.fsproj", "Gemfile", "composer.json", "pubspec.yaml", "Package.swift", "CMakeLists.txt", "mix.exs"],
-    "manifestDepth": 2,
-    "skip": [".git", "node_modules", ".throughline", "vendor", "dist", "build", "out", "target", "bin/Debug", "bin/Release", "obj", "Library", "Temp", ".venv", "venv", "__pycache__", ".next", ".nuxt"],
-    "weights": { "files": 3, "deps": 3, "keys": 3, "folders": 1, "exts": 1 },
-    "min": 3,
-    "scripts": { "min": 2, "max": 12, "top": [".py"] },
-    "over": [["full-stack-web", "web-frontend"], ["full-stack-web", "backend-api"], ["mobile", "web-frontend"], ["desktop", "web-frontend"], ["desktop", "backend-api"], ["game-dev", "web-frontend"], ["cli-scripts", "library-sdk"], ["library-sdk", "web-frontend"]],
-    "pairs": [{ "types": ["web-frontend", "backend-api"], "is": "full-stack-web" }],
-    "last": ["devops-infra"],
-    "codeExts": [".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx", ".vue", ".svelte", ".py", ".ipynb", ".go", ".rs", ".java", ".kt", ".cs", ".fs", ".rb", ".php", ".swift", ".dart", ".gd", ".c", ".cc", ".cpp", ".h", ".hpp", ".lua", ".ex", ".scala", ".sh", ".ps1", ".tf", ".bicep"]
+  {
+   "id": "installed-apps",
+   "name": "Installed apps",
+   "blurb": "Installed on a phone or computer. Updates go through a store or an installer.",
+   "types": [
+    "mobile",
+    "desktop"
+   ]
+  },
+  {
+   "id": "services",
+   "name": "Services and platforms",
+   "blurb": "Run on servers with no screen of their own. Other code depends on them staying up.",
+   "types": [
+    "backend-api",
+    "devops-infra"
+   ]
+  },
+  {
+   "id": "data-ai",
+   "name": "Data and AI",
+   "blurb": "Success is a number on data: a report, a fresh dataset, a model's score.",
+   "types": [
+    "data-ml"
+   ]
+  },
+  {
+   "id": "dev-tools",
+   "name": "Tools and libraries",
+   "blurb": "Made for developers: run in a terminal or imported by other code.",
+   "types": [
+    "cli-scripts",
+    "library-sdk"
+   ]
+  },
+  {
+   "id": "games",
+   "name": "Games",
+   "blurb": "A real-time loop on an engine. Checked by playing.",
+   "types": [
+    "game-dev"
+   ]
   }
+ ],
+ "types": [
+  {
+   "id": "full-stack-web",
+   "name": "Full-stack web app",
+   "category": "web-apps",
+   "blurb": "Browser UI, server, login and database in one codebase.",
+   "differs": "Owns its data and login, unlike a front end, and ships its own UI, unlike an API. If a phone app or partners need the API, split it out.",
+   "outcomes": [
+    "a working product with accounts and saved data",
+    "shipped fast by a small team",
+    "one codebase for UI, server and data"
+   ],
+   "signals": {
+    "files": [
+     "next.config.*",
+     "nuxt.config.*",
+     "remix.config.*",
+     "config/routes.rb",
+     "manage.py",
+     "artisan",
+     "_ViewImports.cshtml",
+     "_Imports.razor",
+     "templates/*.html"
+    ],
+    "deps": [
+     "next",
+     "nuxt",
+     "@sveltejs/kit",
+     "@remix-run/node",
+     "@remix-run/react",
+     "@react-router/dev",
+     "@redwoodjs/core",
+     "blitz",
+     "rails",
+     "django",
+     "laravel/framework",
+     "symfony/framework-bundle",
+     "next-auth",
+     "@auth/core",
+     "@trpc/server",
+     "ejs",
+     "pug",
+     "express-handlebars",
+     "hbs",
+     "nunjucks",
+     "flask-login"
+    ],
+    "folders": [
+     "app/api",
+     "pages/api",
+     "src/app/api",
+     "app/controllers",
+     "app/views",
+     "resources/views",
+     "db/migrate"
+    ],
+    "exts": [
+     ".erb",
+     ".cshtml",
+     ".razor",
+     ".blade.php",
+     ".ejs",
+     ".pug",
+     ".hbs",
+     ".njk",
+     ".jinja",
+     ".j2",
+     ".twig"
+    ]
+   },
+   "layout": {
+    "name": "Modular monolith, by feature",
+    "why": [
+     "Each feature keeps its pages, server code and data together, so a change stays in one folder.",
+     "Teams can own features without stepping on each other.",
+     "A feature can move to its own app later without a rewrite."
+    ],
+    "tree": [
+     "src/app/                 routes and pages, kept thin",
+     "src/modules/<feature>/   ui, server, db, tests for one feature",
+     "src/shared/              login, db client, config, ui kit",
+     "db/migrations/           (or prisma/, db/migrate/)",
+     "e2e/                     browser tests",
+     ".env.example             setting names, no values"
+    ],
+    "must": [
+     "src/modules/*/|src/features/*/|modules/*/|features/*/|app/modules/*/|packages/*/",
+     "db/migrations/|**/migrations/|db/migrate/|prisma/|firebase.json",
+     "e2e/|tests/|test/|spec/|**/*.test.*|**/*.spec.*|**/test_*.py",
+     ".env.example|.env.sample"
+    ]
+   },
+   "mistakes": [
+    "business rules in route handlers or UI components",
+    "database calls from many components",
+    "no migrations folder",
+    "server-only code or secrets pulled into the browser bundle",
+    "microservices before there are teams"
+   ],
+   "tasks": [
+    {
+     "name": "Add tests before moving anything",
+     "must": 2,
+     "first": true,
+     "doneWhen": "A test folder exists and at least one test runs green for each area the restructure tasks will touch; `npm test`, `pytest` or the project's own runner passes from a clean checkout",
+     "detail": "Moving folders without tests is the riskiest change on this list. Characterisation tests first: capture what the code does today, then move it."
+    },
+    {
+     "name": "Group code by feature",
+     "must": 0,
+     "doneWhen": "Each feature, such as accounts or billing, has one folder with its pages, server code and tests."
+    },
+    {
+     "name": "Track database changes as migrations",
+     "must": 1,
+     "doneWhen": "The schema lives in a migrations folder, and a fresh database builds from it in one command."
+    },
+    {
+     "name": "List settings in .env.example",
+     "must": 3,
+     "doneWhen": "Every setting the app reads is named in .env.example with no real values, and .env is ignored by git."
+    }
+   ]
+  },
+  {
+   "id": "web-frontend",
+   "name": "Web front end",
+   "category": "web-apps",
+   "blurb": "A single-page app or static site that talks to an API it does not own.",
+   "differs": "Uses an API it does not own. If it needs its own login, database or server code, it is a full-stack app.",
+   "outcomes": [
+    "a fast, accessible UI in every browser",
+    "pages that load quickly",
+    "a client for someone else's API"
+   ],
+   "signals": {
+    "files": [
+     "vite.config.*",
+     "angular.json",
+     "astro.config.*",
+     "svelte.config.*",
+     "vue.config.*",
+     "webpack.config.*",
+     "gatsby-config.*",
+     "docusaurus.config.*",
+     "hugo.toml",
+     "eleventy.config.*",
+     ".eleventy.js",
+     "/index.html",
+     "public/index.html"
+    ],
+    "deps": [
+     "react",
+     "react-dom",
+     "vue",
+     "svelte",
+     "@angular/core",
+     "solid-js",
+     "preact",
+     "lit",
+     "astro",
+     "gatsby",
+     "@docusaurus/core",
+     "vitepress",
+     "@11ty/eleventy",
+     "react-router-dom",
+     "vue-router",
+     "@reduxjs/toolkit",
+     "zustand",
+     "pinia",
+     "@tanstack/react-query"
+    ],
+    "folders": [
+     "src/components",
+     "src/pages",
+     "src/views",
+     "src/hooks",
+     "src/features"
+    ],
+    "exts": [
+     ".tsx",
+     ".jsx",
+     ".vue",
+     ".svelte",
+     ".html",
+     ".css"
+    ]
+   },
+   "layout": {
+    "name": "By feature (Angular style guide)",
+    "why": [
+     "Folders follow features, not file kinds, so a screen's parts sit together.",
+     "Shared UI and the API client live in one place, so screens stay alike.",
+     "A feature can be removed or handed to another team by its folder."
+    ],
+    "tree": [
+     "src/app/                  routing, providers, shell",
+     "src/features/<feature>/   components, state, api calls, tests",
+     "src/shared/ui/            buttons, inputs, layout",
+     "src/shared/api/           the one API client",
+     "src/assets/",
+     "e2e/"
+    ],
+    "must": [
+     "src/features/*/|src/modules/*/|src/app/*/|features/*/",
+     "src/shared/|src/lib/|src/common/|src/core/",
+     "e2e/|tests/|test/|__tests__/|cypress/|playwright.config.*|**/*.test.*|**/*.spec.*"
+    ]
+   },
+   "mistakes": [
+    "folders by file kind that grow to hundreds of files",
+    "API calls scattered through components",
+    "everything in global state",
+    "very large components",
+    "secrets in front-end env files, which ship to the browser"
+   ],
+   "tasks": [
+    {
+     "name": "Add tests before moving anything",
+     "must": 2,
+     "first": true,
+     "doneWhen": "A test folder exists and at least one test runs green for each area the restructure tasks will touch; `npm test`, `pytest` or the project's own runner passes from a clean checkout",
+     "detail": "Moving folders without tests is the riskiest change on this list. Characterisation tests first: capture what the code does today, then move it."
+    },
+    {
+     "name": "Group components by feature",
+     "must": 0,
+     "doneWhen": "Each feature has a folder under src/features/ with its components, state and tests."
+    },
+    {
+     "name": "Move shared UI to src/shared/ui",
+     "must": 1,
+     "doneWhen": "Buttons, inputs and layout pieces live in src/shared/ui/, and features import them from there."
+    }
+   ]
+  },
+  {
+   "id": "mobile",
+   "name": "Mobile app",
+   "category": "installed-apps",
+   "blurb": "An app for phones and tablets, native or cross-platform.",
+   "differs": "Installed and reviewed by a store, so a fix cannot ship in minutes. Touch, small screens and battery limits, unlike desktop.",
+   "outcomes": [
+    "an app in the App Store and Play Store",
+    "works offline",
+    "smooth to use",
+    "uses the camera, location or notifications"
+   ],
+   "signals": {
+    "files": [
+     "AndroidManifest.xml",
+     "Info.plist",
+     "project.pbxproj",
+     "Podfile",
+     "eas.json",
+     "metro.config.*"
+    ],
+    "deps": [
+     "react-native",
+     "expo",
+     "flutter",
+     "@capacitor/core",
+     "@ionic/react",
+     "@ionic/angular",
+     "@ionic/vue",
+     "com.android.application",
+     "androidx.compose.ui",
+     "UseMaui"
+    ],
+    "keys": [
+     "app.json:expo"
+    ],
+    "folders": [
+     "android",
+     "ios",
+     "lib/screens",
+     "lib/widgets",
+     "app/src/main"
+    ],
+    "exts": [
+     ".dart",
+     ".swift",
+     ".kt"
+    ]
+   },
+   "layout": {
+    "name": "UI and data layers with feature modules (Android guide)",
+    "why": [
+     "Screens only show state; data comes through repositories, so the app works offline and is easy to test.",
+     "Feature modules build and test on their own, so a big app stays quick to build.",
+     "Data flows one way, so bugs are easy to trace."
+    ],
+    "tree": [
+     "app/                  entry and navigation",
+     "feature/<name>/       screens and view models",
+     "core/data/            repositories, one source of truth",
+     "core/network/         API client",
+     "core/database/        local storage for offline",
+     "core/designsystem/    shared UI",
+     "# Flutter: lib/features/<f>/{presentation,domain,data}, lib/core/"
+    ],
+    "must": [
+     "feature/*/|features/*/|lib/features/*/|src/features/*/",
+     "core/data/|lib/core/|src/core/|src/data/|lib/data/|**/repositories/",
+     "test/|tests/|__tests__/|**/src/test/|**/*Tests/|**/*_test.dart|**/*.test.*"
+    ]
+   },
+   "mistakes": [
+    "network calls inside screens",
+    "API models used directly as UI state",
+    "one giant module that builds slowly",
+    "secrets in the app bundle",
+    "no local data layer, so it breaks offline"
+   ],
+   "tasks": [
+    {
+     "name": "Add tests before moving anything",
+     "must": 2,
+     "first": true,
+     "doneWhen": "A test folder exists and at least one test runs green for each area the restructure tasks will touch; `npm test`, `pytest` or the project's own runner passes from a clean checkout",
+     "detail": "Moving folders without tests is the riskiest change on this list. Characterisation tests first: capture what the code does today, then move it."
+    },
+    {
+     "name": "Add a data layer",
+     "must": 1,
+     "doneWhen": "Screens get data only from repositories in core/data/, and no screen makes a network call."
+    },
+    {
+     "name": "Split the app into feature folders",
+     "must": 0,
+     "doneWhen": "Each feature has its own folder or module with its screens and view models."
+    }
+   ]
+  },
+  {
+   "id": "desktop",
+   "name": "Desktop app or editor extension",
+   "category": "installed-apps",
+   "blurb": "An app installed on Windows, macOS or Linux, or an extension inside a host app.",
+   "differs": "Full file and system access, installers and updates, unlike web. An extension lives by its host app's rules and releases.",
+   "outcomes": [
+    "runs offline on the user's machine",
+    "opens and saves files",
+    "tray, shortcuts and system menus",
+    "installs and updates itself"
+   ],
+   "signals": {
+    "files": [
+     "tauri.conf.json",
+     "electron-builder.yml",
+     "electron-builder.json",
+     "forge.config.*",
+     "Package.appxmanifest"
+    ],
+    "deps": [
+     "electron",
+     "electron-builder",
+     "@electron-forge/cli",
+     "@tauri-apps/api",
+     "@tauri-apps/cli",
+     "tauri",
+     "@types/vscode",
+     "UseWPF",
+     "UseWinUI",
+     "UseWindowsForms",
+     "Microsoft.WindowsAppSDK",
+     "Avalonia",
+     "PySide6",
+     "PyQt5",
+     "PyQt6",
+     "Qt5",
+     "Qt6",
+     "wxPython",
+     "javafx-controls",
+     "github.com/wailsapp/wails"
+    ],
+    "keys": [
+     "package.json:engines.vscode",
+     "package.json:contributes",
+     "manifest.json:manifest_version"
+    ],
+    "folders": [
+     "src-tauri",
+     "src/main",
+     "src/renderer",
+     "src/preload",
+     "renderer",
+     "electron"
+    ],
+    "exts": [
+     ".xaml",
+     ".iss",
+     ".wxs",
+     ".ui"
+    ]
+   },
+   "layout": {
+    "name": "Main, bridge and UI apart, over a core with no UI",
+    "why": [
+     "Logic lives in a core with no UI, so it is tested without opening a window.",
+     "The UI reaches the system only through a short list of messages, which keeps it safe.",
+     "The same core can serve more than one host, like a desktop app and an editor extension."
+    ],
+    "tree": [
+     "src/main/        windows, files, menus, updates",
+     "src/preload/     the narrow bridge to the UI",
+     "src/renderer/    UI: features/, shared/",
+     "src/shared/      the list of messages between main and UI",
+     "packages/core/   logic with no UI, tested alone",
+     "build/           icons, installer settings",
+     "tests/",
+     "# .NET: App.sln, src/App (views), src/App.Core, tests/"
+    ],
+    "must": [
+     "src/main/|main/|electron/|src-tauri/|app/main.*|**/extension.*",
+     "src/renderer/|renderer/|src/ui/|ui/|**/ui/|**/views/|**/*.xaml",
+     "packages/core/|core/|src/core/|**/core/|src/shared/|**/*.Core/",
+     "tests/|test/|**/*.test.*|**/*.spec.*|**/*Tests/"
+    ]
+   },
+   "mistakes": [
+    "logic inside UI code, so it can't be tested without a window",
+    "Node turned on in the UI, or the whole IPC exposed",
+    "no single file listing the messages between main and UI",
+    "no update path",
+    "a main file thousands of lines long",
+    "paths written for one system only"
+   ],
+   "tasks": [
+    {
+     "name": "Add tests before moving anything",
+     "must": 3,
+     "first": true,
+     "doneWhen": "A test folder exists and at least one test runs green for each area the restructure tasks will touch; `npm test`, `pytest` or the project's own runner passes from a clean checkout",
+     "detail": "Moving folders without tests is the riskiest change on this list. Characterisation tests first: capture what the code does today, then move it."
+    },
+    {
+     "name": "Move logic out of the UI into a core",
+     "must": 2,
+     "doneWhen": "The core folder has no UI imports, and its tests run without opening a window."
+    }
+   ]
+  },
+  {
+   "id": "backend-api",
+   "name": "Back-end API or service",
+   "category": "services",
+   "blurb": "A server with no UI of its own that web apps, phone apps or partners call.",
+   "differs": "No UI: the contract is the product. It runs and holds state, unlike a library.",
+   "outcomes": [
+    "a stable contract others rely on",
+    "correct data",
+    "uptime and scale",
+    "security"
+   ],
+   "signals": {
+    "files": [
+     "openapi.yaml",
+     "openapi.yml",
+     "openapi.json",
+     "swagger.yaml",
+     "swagger.json",
+     "*.proto",
+     "schema.prisma",
+     "alembic.ini",
+     "knexfile.*",
+     "ormconfig.*"
+    ],
+    "deps": [
+     "express",
+     "fastify",
+     "koa",
+     "@nestjs/core",
+     "@hapi/hapi",
+     "hono",
+     "fastapi",
+     "flask",
+     "djangorestframework",
+     "starlette",
+     "aiohttp",
+     "spring-boot-starter-web",
+     "spring-boot-starter-webflux",
+     "ktor-server-core",
+     "Microsoft.NET.Sdk.Web",
+     "Microsoft.AspNetCore.OpenApi",
+     "Swashbuckle.AspNetCore",
+     "github.com/gin-gonic/gin",
+     "github.com/labstack/echo",
+     "github.com/go-chi/chi",
+     "github.com/gofiber/fiber",
+     "google.golang.org/grpc",
+     "@grpc/grpc-js",
+     "@apollo/server",
+     "graphql-yoga",
+     "strawberry-graphql",
+     "actix-web",
+     "axum",
+     "pg",
+     "mysql2",
+     "mongoose",
+     "mongodb",
+     "prisma",
+     "@prisma/client",
+     "typeorm",
+     "sequelize",
+     "drizzle-orm",
+     "knex",
+     "sqlalchemy",
+     "psycopg2",
+     "psycopg2-binary",
+     "psycopg",
+     "asyncpg",
+     "pymongo",
+     "gorm.io/gorm",
+     "github.com/jackc/pgx",
+     "diesel",
+     "sqlx",
+     "Microsoft.EntityFrameworkCore",
+     "hibernate-core",
+     "celery",
+     "bullmq",
+     "kafkajs",
+     "amqplib",
+     "firebase",
+     "@supabase/supabase-js",
+     "appwrite",
+     "aws-amplify",
+     "pocketbase",
+     "convex",
+     "@clerk/clerk-react",
+     "@auth0/auth0-react"
+    ],
+    "folders": [
+     "handlers",
+     "controllers",
+     "repositories",
+     "migrations",
+     "alembic"
+    ],
+    "exts": [
+     ".proto"
+    ]
+   },
+   "layout": {
+    "name": "Modular monolith, one module per domain",
+    "why": [
+     "Each domain, such as users or orders, owns its routes, rules and data access, so changes stay local.",
+     "Rules sit apart from the framework and the database, so they can be tested alone.",
+     "A module can become its own service later; split only when teams need separate deploys."
+    ],
+    "tree": [
+     "src/modules/<domain>/   routes, rules, data access, tests",
+     "src/shared/             db, auth, config, logging",
+     "api/openapi.yaml        the contract (or proto/)",
+     "migrations/",
+     "tests/integration/      against a real test database",
+     "deploy/                 Dockerfile, chart or manifests",
+     "# Go: cmd/<service>/main.go, internal/<domain>/",
+     "# .NET: src/App.Web, src/App.Core, src/App.Infrastructure, tests/"
+    ],
+    "must": [
+     "src/modules/*/|modules/*/|internal/*/|app/modules/*/",
+     "api/openapi.yaml|**/openapi.*|**/swagger.*|**/*.proto|**/*.graphql|api/",
+     "migrations/|**/migrations/|db/migrate/|alembic/|prisma/migrations/",
+     "tests/|test/|spec/|**/src/test/|**/*_test.*|**/*.test.*|**/*.spec.*|**/test_*.py",
+     "Dockerfile|**/Dockerfile|deploy/"
+    ]
+   },
+   "mistakes": [
+    "fat route handlers",
+    "clean-architecture layers on a tiny API",
+    "two services sharing one database",
+    "no API versions",
+    "secrets in code",
+    "tests that mock the database everywhere",
+    "microservices run by one team"
+   ],
+   "tasks": [
+    {
+     "name": "Add tests before moving anything",
+     "must": 3,
+     "first": true,
+     "doneWhen": "A test folder exists and at least one test runs green for each area the restructure tasks will touch; `npm test`, `pytest` or the project's own runner passes from a clean checkout",
+     "detail": "Moving folders without tests is the riskiest change on this list. Characterisation tests first: capture what the code does today, then move it."
+    },
+    {
+     "name": "Split code into domain modules",
+     "must": 0,
+     "doneWhen": "Each domain, such as users or orders, has a folder under src/modules/ with its routes, rules, data access and tests."
+    },
+    {
+     "name": "Write down the API contract",
+     "must": 1,
+     "doneWhen": "api/openapi.yaml (or a .proto file) lists every endpoint with its request and reply."
+    },
+    {
+     "name": "Build and run from a Dockerfile",
+     "must": 4,
+     "doneWhen": "The service builds and starts from its Dockerfile, with settings read from the environment."
+    }
+   ]
+  },
+  {
+   "id": "devops-infra",
+   "name": "Infrastructure and deploys",
+   "category": "services",
+   "blurb": "Code that builds, deploys and runs other code: cloud setup, pipelines, containers.",
+   "differs": "The outcome is a running environment, not a feature. Mistakes destroy things, so plan before apply. Often an infra/ folder inside another project.",
+   "outcomes": [
+    "the same environment every time",
+    "safe deploys and rollbacks",
+    "secrets kept out of code",
+    "cost and uptime under control"
+   ],
+   "signals": {
+    "files": [
+     "*.tf",
+     "*.bicep",
+     ".terraform.lock.hcl",
+     "Pulumi.yaml",
+     "Chart.yaml",
+     "kustomization.yaml",
+     "helmfile.yaml",
+     "skaffold.yaml",
+     "serverless.yml",
+     "cdk.json",
+     "ansible.cfg"
+    ],
+    "deps": [
+     "aws-cdk-lib",
+     "@pulumi/pulumi",
+     "pulumi",
+     "cdktf",
+     "ansible"
+    ],
+    "folders": [
+     ".github/workflows",
+     "terraform",
+     "infra",
+     "infrastructure",
+     "k8s",
+     "kubernetes",
+     "helm",
+     "charts",
+     "envs",
+     "environments",
+     "playbooks"
+    ],
+    "exts": [
+     ".tf",
+     ".tfvars",
+     ".hcl",
+     ".bicep",
+     "dockerfile",
+     "compose.yml",
+     "compose.yaml",
+     "jenkinsfile",
+     ".gitlab-ci.yml",
+     "azure-pipelines.yml",
+     ".circleci/config.yml",
+     "bitbucket-pipelines.yml",
+     ".travis.yml",
+     "buildspec.yml",
+     "appspec.yml",
+     "cloudbuild.yaml",
+     "app.yaml",
+     "fly.toml",
+     "render.yaml",
+     "procfile",
+     "netlify.toml",
+     "vercel.json",
+     "firebase.json",
+     "wrangler.toml",
+     "amplify.yml",
+     "railway.json"
+    ]
+   },
+   "layout": {
+    "name": "Shared modules with one folder per environment (Terraform standard)",
+    "why": [
+     "Shared modules are written once and used by every environment, so dev and prod stay alike.",
+     "Each environment keeps its own state, so a mistake in dev can't touch prod.",
+     "Changes go through a pipeline that shows the plan before anything is applied."
+    ],
+    "tree": [
+     "modules/<name>/       main.tf, variables.tf, outputs.tf, README.md",
+     "envs/dev/             uses the modules, own state",
+     "envs/staging/",
+     "envs/prod/",
+     ".github/workflows/    plan on pull request, apply after merge",
+     "docs/runbooks/",
+     "# Kubernetes: k8s/base/ and k8s/overlays/<env>/, or charts/<app>/"
+    ],
+    "must": [
+     "modules/*/|**/modules/*/|charts/*/|k8s/base/|**/base/kustomization.yaml",
+     "envs/*/|environments/*/|live/*/|**/overlays/*/|**/envs/*/",
+     ".github/workflows/|.gitlab-ci.yml|Jenkinsfile|azure-pipelines.yml|pipelines/"
+    ]
+   },
+   "mistakes": [
+    "one state file for every environment",
+    "environment folders copied instead of shared modules",
+    "secrets in tfvars or YAML",
+    "changes made by hand in the cloud console",
+    "no plan review in CI",
+    "one huge pipeline file"
+   ],
+   "tasks": [
+    {
+     "name": "Turn repeated setup into modules",
+     "must": 0,
+     "doneWhen": "Shared pieces live in modules/<name>/ with main.tf, variables.tf, outputs.tf and a README."
+    },
+    {
+     "name": "Give each environment its own folder and state",
+     "must": 1,
+     "doneWhen": "envs/dev, envs/staging and envs/prod each use the modules and keep separate state."
+    },
+    {
+     "name": "Show the plan before applying",
+     "must": 2,
+     "doneWhen": "Every pull request runs a plan in CI, and apply runs only after merge."
+    }
+   ]
+  },
+  {
+   "id": "data-ml",
+   "name": "Data, pipeline or ML project",
+   "category": "data-ai",
+   "blurb": "Notebooks, data pipelines, analysis, and model training and serving.",
+   "differs": "Success is a number on data, not a reply to a request. Data, not code, is the big changing thing.",
+   "outcomes": [
+    "an answer: an analysis or report",
+    "a dataset that stays correct",
+    "a model that can be rebuilt the same way and served"
+   ],
+   "signals": {
+    "files": [
+     "dbt_project.yml",
+     "dvc.yaml",
+     "MLproject",
+     "environment.yml"
+    ],
+    "deps": [
+     "pandas",
+     "polars",
+     "apache-beam",
+     "scikit-learn",
+     "torch",
+     "tensorflow",
+     "keras",
+     "jax",
+     "pyspark",
+     "transformers",
+     "xgboost",
+     "lightgbm",
+     "statsmodels",
+     "mlflow",
+     "dvc",
+     "apache-airflow",
+     "dagster",
+     "prefect",
+     "dbt-core",
+     "jupyter",
+     "jupyterlab",
+     "matplotlib",
+     "seaborn",
+     "langchain",
+     "llama-index"
+    ],
+    "folders": [
+     "notebooks",
+     "data/raw",
+     "data/processed",
+     "data/interim",
+     "dags",
+     "pipelines",
+     "experiments",
+     "mlruns"
+    ],
+    "exts": [
+     ".ipynb",
+     ".parquet",
+     ".onnx",
+     ".pt",
+     ".safetensors"
+    ]
+   },
+   "layout": {
+    "name": "Cookiecutter Data Science, with a pipeline",
+    "why": [
+     "Raw data stays read-only, so every result can be rebuilt from the start.",
+     "Code moves out of notebooks into src/, so it can be tested and reused.",
+     "Each stage runs on its own, so a weekly job can be scheduled and checked."
+    ],
+    "tree": [
+     "data/raw/            never edited, often outside git",
+     "data/processed/",
+     "notebooks/           numbered: 1.0-explore.ipynb",
+     "src/<pkg>/           data, features, models, evaluation",
+     "pipelines/           the steps that run again (or dags/, dbt models/)",
+     "configs/",
+     "models/              trained model files, or a registry",
+     "tests/"
+    ],
+    "must": [
+     "data/raw/",
+     "notebooks/",
+     "src/",
+     "pipelines/|pipeline/|dags/|flows/|dvc.yaml|dbt_project.yml|Makefile",
+     "tests/|test/|**/test_*.py|**/*_test.py"
+    ]
+   },
+   "mistakes": [
+    "all logic in notebooks with hidden state",
+    "raw data edited in place",
+    "no fixed seeds or recorded data version",
+    "data and model files in git",
+    "training and serving code copied twice",
+    "no held-out test set",
+    "paths that only work on one machine"
+   ],
+   "tasks": [
+    {
+     "name": "Add tests before moving anything",
+     "must": 4,
+     "first": true,
+     "doneWhen": "A test folder exists and at least one test runs green for each area the restructure tasks will touch; `npm test`, `pytest` or the project's own runner passes from a clean checkout",
+     "detail": "Moving folders without tests is the riskiest change on this list. Characterisation tests first: capture what the code does today, then move it."
+    },
+    {
+     "name": "Keep raw data read-only",
+     "must": 0,
+     "doneWhen": "Raw files sit in data/raw/, nothing writes there, and every later file is made by code."
+    },
+    {
+     "name": "Move notebook code into src",
+     "must": 2,
+     "doneWhen": "Cleaning, features and training are functions in src/ that the notebooks import."
+    },
+    {
+     "name": "Make the run repeatable",
+     "must": 3,
+     "doneWhen": "One command rebuilds the results from raw data, with fixed seeds and the data version written down."
+    }
+   ]
+  },
+  {
+   "id": "cli-scripts",
+   "name": "Command-line tool or scripts",
+   "category": "dev-tools",
+   "blurb": "A program run in a terminal: a tool with commands, or automation scripts.",
+   "differs": "Has an entry point and a user, unlike a library. Runs and exits, unlike a back end.",
+   "outcomes": [
+    "a repeated job done in one command",
+    "clear exit codes",
+    "output other tools can read",
+    "easy to install"
+   ],
+   "signals": {
+    "files": [
+     "__main__.py",
+     "cli.py",
+     "cli.js",
+     "cli.ts"
+    ],
+    "deps": [
+     "commander",
+     "yargs",
+     "@oclif/core",
+     "oclif",
+     "meow",
+     "cac",
+     "inquirer",
+     "click",
+     "typer",
+     "fire",
+     "docopt",
+     "console_scripts",
+     "github.com/spf13/cobra",
+     "github.com/urfave/cli",
+     "clap",
+     "picocli",
+     "System.CommandLine"
+    ],
+    "keys": [
+     "package.json:bin",
+     "pyproject.toml:project.scripts"
+    ],
+    "folders": [
+     "bin",
+     "cmd",
+     "commands",
+     "scripts"
+    ],
+    "exts": [
+     ".sh",
+     ".bash",
+     ".ps1",
+     ".bat",
+     ".cmd"
+    ]
+   },
+   "layout": {
+    "name": "Thin CLI over a core, one file per command",
+    "why": [
+     "The work sits in a core with no terminal code, so it is tested without running the CLI.",
+     "One file per command keeps each command small and easy to find.",
+     "Other programs can import the core later without a rewrite."
+    ],
+    "tree": [
+     "bin/<tool>.js            entry: reads arguments, calls a command",
+     "src/commands/<cmd>.js    one file per command",
+     "src/core/                the real work, no terminal code",
+     "test/",
+     "README.md                install, and one example per command",
+     "# Go: cmd/<tool>/main.go, internal/commands/, internal/<logic>/",
+     "# Python: src/<tool>/cli.py, src/<tool>/core/, tests/, [project.scripts] in pyproject.toml"
+    ],
+    "must": [
+     "bin/|cmd/*/|**/cli.*|**/__main__.py|src/main.rs",
+     "src/commands/|**/commands/|**/core/|internal/",
+     "tests/|test/|**/*_test.*|**/*.test.*|**/test_*.py",
+     "README.md|README*"
+    ]
+   },
+   "mistakes": [
+    "one script of thousands of lines",
+    "logic inside the argument parsing, so it can't be tested",
+    "errors swallowed and exit code 0 on failure",
+    "deletes without a --dry-run",
+    "paths and secrets written into the script"
+   ],
+   "tasks": [
+    {
+     "name": "Add tests before moving anything",
+     "must": 2,
+     "first": true,
+     "doneWhen": "A test folder exists and at least one test runs green for each area the restructure tasks will touch; `npm test`, `pytest` or the project's own runner passes from a clean checkout",
+     "detail": "Moving folders without tests is the riskiest change on this list. Characterisation tests first: capture what the code does today, then move it."
+    },
+    {
+     "name": "Separate the core from the command line",
+     "doneWhen": "The real work is in functions under src/core/ (or internal/) that tests call without running the CLI.",
+     "must": 1
+    }
+   ]
+  },
+  {
+   "id": "library-sdk",
+   "name": "Library, SDK or package",
+   "category": "dev-tools",
+   "blurb": "Code made for other code to import: a package, an SDK, a component kit.",
+   "differs": "No UI and no process of its own. Success is other people's code still working after an update.",
+   "outcomes": [
+    "a stable public API others build on",
+    "clear version numbers",
+    "docs and examples",
+    "other people's code keeps working after updates"
+   ],
+   "signals": {
+    "files": [
+     "*.gemspec",
+     "*.nuspec",
+     ".changeset/config.json"
+    ],
+    "keys": [
+     "package.json:exports",
+     "package.json:types",
+     "Cargo.toml:lib"
+    ],
+    "folders": [
+     "examples",
+     "benchmarks",
+     ".changeset"
+    ]
+   },
+   "layout": {
+    "name": "src layout with a small public API",
+    "why": [
+     "Only the entry file is public, so internals can change without breaking users.",
+     "Tests run against the built package, which catches packaging mistakes.",
+     "A changelog and version rules tell users what each update changes."
+    ],
+    "tree": [
+     "src/<pkg>/      public entry (index.ts or __init__.py) and internals",
+     "tests/          run against the built package",
+     "examples/",
+     "docs/",
+     "CHANGELOG.md",
+     "LICENSE",
+     "# A family of packages: packages/<pkg>/{src,test,package.json}"
+    ],
+    "must": [
+     "src/|packages/*/src/",
+     "tests/|test/|**/*.test.*|**/*_test.*|**/test_*.py",
+     "CHANGELOG.md|CHANGELOG*|.changeset/",
+     "LICENSE|LICENSE*|COPYING*",
+     "README.md|README*"
+    ]
+   },
+   "mistakes": [
+    "internals exposed as public API",
+    "flat layout, so tests pass on the source but fail on the installed package",
+    "no changelog or version rules",
+    "heavy dependencies forced on users",
+    "app-specific code inside the library"
+   ],
+   "tasks": [
+    {
+     "name": "Add tests before moving anything",
+     "must": 1,
+     "first": true,
+     "doneWhen": "A test folder exists and at least one test runs green for each area the restructure tasks will touch; `npm test`, `pytest` or the project's own runner passes from a clean checkout",
+     "detail": "Moving folders without tests is the riskiest change on this list. Characterisation tests first: capture what the code does today, then move it."
+    },
+    {
+     "name": "Move code into a src layout",
+     "must": 0,
+     "doneWhen": "Code sits under src/<package>/, and tests run against the built package."
+    },
+    {
+     "name": "Keep a changelog and version rules",
+     "must": 2,
+     "doneWhen": "CHANGELOG.md lists each release, and version numbers follow semantic versioning."
+    }
+   ]
+  },
+  {
+   "id": "game-dev",
+   "name": "Game",
+   "category": "games",
+   "blurb": "A real-time game built on an engine (Unity, Unreal, Godot) or a framework.",
+   "differs": "A real-time loop with a frame budget, checked by playing. The engine sets the structure more than in any other type.",
+   "outcomes": [
+    "fun to play",
+    "a steady frame rate",
+    "an easy way to add content",
+    "builds for each platform"
+   ],
+   "signals": {
+    "files": [
+     "project.godot",
+     "*.uproject",
+     "ProjectSettings/ProjectVersion.txt",
+     "conf.lua",
+     "Content.mgcb"
+    ],
+    "deps": [
+     "pygame",
+     "phaser",
+     "bevy",
+     "raylib",
+     "pixi.js",
+     "Godot.NET.Sdk"
+    ],
+    "folders": [
+     "Assets",
+     "ProjectSettings",
+     "Content",
+     "addons",
+     "scenes"
+    ],
+    "exts": [
+     ".gd",
+     ".tscn",
+     ".tres",
+     ".unity",
+     ".prefab",
+     ".asmdef",
+     ".uasset",
+     ".umap"
+    ]
+   },
+   "layout": {
+    "name": "By feature: each scene with its script and art",
+    "why": [
+     "Each feature keeps its scene, script and art together, so it can be moved or reused.",
+     "Scenes work on their own and talk through signals or events, so one change doesn't break others.",
+     "Large art files go through Git LFS, so the repo stays fast."
+    ],
+    "tree": [
+     "features/player/     player.tscn, player.gd, sprites/",
+     "features/enemies/",
+     "ui/",
+     "autoload/            a few global services",
+     "resources/           game data: items, levels",
+     "addons/              third-party plugins, kept apart",
+     "tests/",
+     "# Unity: Assets/_Project/{Scripts,Prefabs,Scenes,Art,Audio}, one .asmdef per area"
+    ],
+    "must": [
+     "features/*/|Assets/_Project/|Assets/Features/*/|Source/*/",
+     ".gitattributes",
+     "tests/|test/|Assets/Tests/|**/Tests/|**/*.test.*"
+    ]
+   },
+   "mistakes": [
+    "one GameManager that does everything",
+    "scenes that reach up the tree for other nodes",
+    "folders by file kind at scale",
+    "big binary files in git without LFS",
+    "movement tied to frame rate",
+    "engine files edited outside the editor"
+   ],
+   "tasks": [
+    {
+     "name": "Add tests before moving anything",
+     "must": 2,
+     "first": true,
+     "doneWhen": "A test folder exists and at least one test runs green for each area the restructure tasks will touch; `npm test`, `pytest` or the project's own runner passes from a clean checkout",
+     "detail": "Moving folders without tests is the riskiest change on this list. Characterisation tests first: capture what the code does today, then move it."
+    },
+    {
+     "name": "Group scenes, scripts and art by feature",
+     "must": 0,
+     "doneWhen": "Each feature, such as the player, enemies or UI, has one folder with its scenes, scripts and art."
+    },
+    {
+     "name": "Track large files with Git LFS",
+     "must": 1,
+     "doneWhen": ".gitattributes sends art, audio and models to LFS, and no big binary sits in plain git."
+    }
+   ]
+  }
+ ],
+ "monorepo": {
+  "name": "Monorepo: apps and packages",
+  "why": [
+   "Each app and shared package has its own folder and its own tests.",
+   "Shared code is imported from packages/, not copied.",
+   "Builds and tests run only for what changed."
+  ],
+  "tree": [
+   "apps/<name>/       things that run: web, api, mobile, worker",
+   "packages/<name>/   shared code: ui, db, config, core",
+   "infra/             deploy files for every app",
+   "package.json       workspaces (or pnpm-workspace.yaml, go.work)"
+  ],
+  "must": [
+   "apps/*/|services/*/",
+   "packages/*/|libs/*/"
+  ],
+  "tasks": [
+   {
+    "name": "Move each app into its own folder under apps/",
+    "must": 0,
+    "doneWhen": "Each thing that runs, such as the web app, the API or a game, has its own folder under apps/ and starts on its own."
+   },
+   {
+    "name": "Move shared code into packages/",
+    "must": 1,
+    "doneWhen": "Code used by more than one app lives in packages/<name>/ and is imported from there, not copied."
+   }
+  ]
+ },
+ "detect": {
+  "how": [
+   "Units: the whole project folder is scored at once, so a monorepo's apps add up to one type. Each folder matched by units is also scored alone and listed as a part. When the parts are of two or more types (and the owner has not set one), the project is named by its parts and checked against the monorepo layout.",
+   "Score each type with weights. Drop types below min.",
+   "over: when both types are left and the first matched a file, dep or key, drop the second.",
+   "pairs: when both types are left, they become one type with their scores added.",
+   "last: these types count only when no other type is left.",
+   "The type with the top score is the unit's code type. On a tie, the type listed first in types wins.",
+   "Scripts: when no type reaches min, the unit has at most scripts.max code files, and at least scripts.min files (and half the code) end in one of cli-scripts exts or are scripts.top files at the top of the unit, it is a folder of scripts, at low confidence. A bigger folder stays unclear, since the layout checks would then ask a few loose scripts to become a CLI."
+  ],
+  "units": [
+   "apps/*",
+   "packages/*",
+   "services/*",
+   "libs/*"
+  ],
+  "manifests": [
+   "package.json",
+   "requirements*.txt",
+   "pyproject.toml",
+   "Pipfile",
+   "environment.yml",
+   "setup.py",
+   "setup.cfg",
+   "go.mod",
+   "Cargo.toml",
+   "pom.xml",
+   "build.gradle",
+   "build.gradle.kts",
+   "*.csproj",
+   "*.fsproj",
+   "Gemfile",
+   "composer.json",
+   "pubspec.yaml",
+   "Package.swift",
+   "CMakeLists.txt",
+   "mix.exs"
+  ],
+  "manifestDepth": 2,
+  "skip": [
+   ".git",
+   "node_modules",
+   ".throughline",
+   "vendor",
+   "dist",
+   "build",
+   "out",
+   "target",
+   "bin/Debug",
+   "bin/Release",
+   "obj",
+   "Library",
+   "Temp",
+   ".venv",
+   "venv",
+   "__pycache__",
+   ".next",
+   ".nuxt"
+  ],
+  "weights": {
+   "files": 3,
+   "deps": 3,
+   "keys": 3,
+   "folders": 1,
+   "exts": 1
+  },
+  "min": 3,
+  "scripts": {
+   "min": 2,
+   "max": 12,
+   "top": [
+    ".py"
+   ]
+  },
+  "over": [
+   [
+    "full-stack-web",
+    "web-frontend"
+   ],
+   [
+    "full-stack-web",
+    "backend-api"
+   ],
+   [
+    "mobile",
+    "web-frontend"
+   ],
+   [
+    "desktop",
+    "web-frontend"
+   ],
+   [
+    "desktop",
+    "backend-api"
+   ],
+   [
+    "game-dev",
+    "web-frontend"
+   ],
+   [
+    "cli-scripts",
+    "library-sdk"
+   ],
+   [
+    "library-sdk",
+    "web-frontend"
+   ]
+  ],
+  "pairs": [
+   {
+    "types": [
+     "web-frontend",
+     "backend-api"
+    ],
+    "is": "full-stack-web"
+   }
+  ],
+  "last": [
+   "devops-infra"
+  ],
+  "codeExts": [
+   ".js",
+   ".mjs",
+   ".cjs",
+   ".ts",
+   ".jsx",
+   ".tsx",
+   ".vue",
+   ".svelte",
+   ".py",
+   ".ipynb",
+   ".go",
+   ".rs",
+   ".java",
+   ".kt",
+   ".cs",
+   ".fs",
+   ".rb",
+   ".php",
+   ".swift",
+   ".dart",
+   ".gd",
+   ".c",
+   ".cc",
+   ".cpp",
+   ".h",
+   ".hpp",
+   ".lua",
+   ".ex",
+   ".scala",
+   ".sh",
+   ".ps1",
+   ".tf",
+   ".bicep"
+  ]
+ },
+ "conventions": {
+  "note": "A framework with its own module layout counts as 'in place' for the first layout item (feature or domain modules). Matched on the same deps/files signals as detection. Review issue 3: Django apps, Nest modules, Rails and Spring packages are modular in the framework's own way, so src/modules/ must not be demanded of them.",
+  "list": [
+   {
+    "framework": "Django",
+    "deps": [
+     "django"
+    ],
+    "files": [
+     "**/apps.py"
+    ],
+    "types": [
+     "backend-api",
+     "full-stack-web"
+    ],
+    "says": "Django apps"
+   },
+   {
+    "framework": "NestJS",
+    "deps": [
+     "@nestjs/core"
+    ],
+    "types": [
+     "backend-api",
+     "full-stack-web"
+    ],
+    "says": "Nest modules"
+   },
+   {
+    "framework": "Rails",
+    "deps": [
+     "rails"
+    ],
+    "files": [
+     "config/routes.rb"
+    ],
+    "types": [
+     "backend-api",
+     "full-stack-web"
+    ],
+    "says": "Rails app/ conventions"
+   },
+   {
+    "framework": "Spring",
+    "deps": [
+     "spring-boot-starter",
+     "org.springframework.boot",
+     "spring-boot-starter-web"
+    ],
+    "types": [
+     "backend-api",
+     "full-stack-web"
+    ],
+    "says": "Spring feature packages"
+   },
+   {
+    "framework": "Laravel",
+    "deps": [
+     "laravel/framework"
+    ],
+    "types": [
+     "backend-api",
+     "full-stack-web"
+    ],
+    "says": "Laravel app/ conventions"
+   },
+   {
+    "framework": "Next.js",
+    "deps": [
+     "next"
+    ],
+    "types": [
+     "web-frontend",
+     "full-stack-web"
+    ],
+    "says": "Next.js app/ or pages/ routes"
+   },
+   {
+    "framework": "Nuxt",
+    "deps": [
+     "nuxt"
+    ],
+    "types": [
+     "web-frontend",
+     "full-stack-web"
+    ],
+    "says": "Nuxt pages/ and composables/"
+   },
+   {
+    "framework": "SvelteKit",
+    "deps": [
+     "@sveltejs/kit"
+    ],
+    "types": [
+     "web-frontend",
+     "full-stack-web"
+    ],
+    "says": "SvelteKit routes/"
+   },
+   {
+    "framework": "Angular",
+    "deps": [
+     "@angular/core"
+    ],
+    "types": [
+     "web-frontend"
+    ],
+    "says": "Angular modules and standalone components"
+   },
+   {
+    "framework": "Expo Router",
+    "deps": [
+     "expo-router"
+    ],
+    "types": [
+     "mobile"
+    ],
+    "says": "Expo Router app/ folder"
+   },
+   {
+    "framework": "Flutter",
+    "files": [
+     "pubspec.yaml"
+    ],
+    "types": [
+     "mobile"
+    ],
+    "says": "Flutter lib/ conventions"
+   },
+   {
+    "framework": "Godot",
+    "files": [
+     "project.godot"
+    ],
+    "types": [
+     "game-dev"
+    ],
+    "says": "Godot scenes/ and scripts/"
+   },
+   {
+    "framework": "Unity",
+    "files": [
+     "ProjectSettings/ProjectVersion.txt",
+     "**/ProjectSettings/ProjectVersion.txt"
+    ],
+    "types": [
+     "game-dev"
+    ],
+    "says": "Unity Assets/ conventions"
+   }
+  ]
+ }
 }

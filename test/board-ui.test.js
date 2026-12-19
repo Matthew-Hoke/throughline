@@ -68,7 +68,11 @@ test('the board draws the project map and the prompt picker, and writes prompts 
   assert.match(html, /data-act="map-tasks" title="Adds: Move shared code into packages\/"/, 'one task for the one missing part');
   assert.deepEqual(b.calls.filter(([m]) => m === 'auto.start'), [], 'loading the board writes no prompts');
   // Check fit with Claude: its note shows in the panel; with no tasks proposed nothing else changes
+  // a plan with no goal in the owner's words asks for one first (a dialog); with one, the check runs
   C.checkFit = async () => ({ tasks: [], note: 'The structure fits a game <with> a web part.', cost: 0.3 });
+  await svc.handle('status.update', { goal: 'A game with a small web backend for scores' });
+  await b.click('map-scan'); // redraws the panel
+  assert.match(b.panel(), /End goal<\/span> A game with a small web backend for scores/, 'the goal judged is shown on the map');
   await b.click('map-fit');
   assert.match(b.panel(), /Claude's fit check · [^<]+<\/span><p>The structure fits a game &lt;with&gt; a web part\./);
   assert.equal(P.load(dir).tasks.length, 2, 'nothing added by the check itself');

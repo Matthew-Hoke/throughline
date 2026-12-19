@@ -438,8 +438,9 @@
     if (!m) return `<section id="project-map" data-tab="map">${headRow('Not checked yet', 'Check the files to see what kind of project this is and how its folders fit a proven layout.')}</section>`;
     const fit = m.fit ? `<ul class="pm-fit">${m.fit.items.map(i => `<li><span class="${i.found ? 'st-done">✓' : 'no">✗'}</span> <code>${esc(i.need)}</code> <span class="muted">${i.found ? `found ${esc(i.found)}` : 'missing'}</span></li>`).join('')}</ul>` : '<p class="muted small">Choose what the project is to see how it fits.</p>';
     return `<section id="project-map" data-tab="map">
-      ${headRow(m.type ? esc(m.name) : 'No clear kind of project', `${typeLine(m)} · ${m.files} files, ${m.code} of them code · checked ${esc(new Date(m.checkedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}${m.override && m.detected !== m.override ? ` · the files point to ${tname(m.detected)}` : ''}`)}
-      ${fc ? `<div class="ask"><span class="k">Claude's fit check · ${esc(new Date(fc.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</span><p>${esc(fc.note || 'No note.')}${fc.tasks ? ` <span class="muted small">${fc.tasks} restructure task${fc.tasks === 1 ? '' : 's'} proposed.</span>` : ''}</p></div>` : ''}
+      ${headRow(m.type ? esc(m.name) : 'No clear kind of project', `${typeLine(m)} · ${esc(String(m.files))} files, ${esc(String(m.code))} of them code · checked ${esc(new Date(m.checkedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}${m.override && m.detected !== m.override ? ` · the files point to ${tname(m.detected)}` : ''}`)}
+      ${S.st.exists ? `<p class="small"><span class="k">End goal${S.st.plan.goal ? '' : ' · not written yet'}</span> ${S.st.plan.goal ? esc(S.st.plan.goal) : '<span class="muted">The fit check asks for it; Claude judges the code against your words, not the plan\'s title.</span>'}</p>` : ''}
+      ${fc ? `<div class="ask"><span class="k">Claude's fit check · ${esc(new Date(fc.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</span><p>${esc(fc.note || 'No note.')}${fc.tasks ? ` <span class="muted small">${esc(String(fc.tasks))} restructure task${fc.tasks === 1 ? '' : 's'} proposed.</span>` : ''}</p></div>` : ''}
       <div class="decisions pm-grid">
         <div class="decision"><h4>Why it reads as this</h4>${m.evidence.length ? `<ul>${m.evidence.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : '<p class="muted small">No signal was strong enough.</p>'}
           ${m.runnerUp ? `<p class="small muted">Runner-up: ${esc(m.runnerUp.name)}</p>` : ''}
@@ -1095,8 +1096,21 @@
         case 'auto-pick': await promptPicker(); break;
         case 'map-scan': await call('project.map'); toast('Project map checked again'); await load(); break;
         case 'map-fit': {
+          // the fit is judged against the goal in the owner's words; a plan without one (imported) asks for it first
+          let goal = S.st.plan.goal || '';
+          if (!goal.trim()) {
+            goal = await new Promise(res => {
+              dialog(`${head('What is the end goal?', 'Project')}
+              <p class="muted small">Claude judges the code's structure against this, in your words, not against the plan's title. It is kept on the plan.</p>
+              <label class="f">End goal<textarea name="goal" rows="3" required placeholder="For example: a public beta on Steam with 4 mechs, online play and a working settings menu"></textarea></label>
+              <div class="btns"><span style="flex:1"></span><button class="btn ghost" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Check fit</button></div>`,
+              async f => res(val(f, 'goal').trim()));
+              $('#dialogs dialog:last-child').addEventListener('close', () => res(''));
+            });
+            if (!goal) break;
+          }
           a.disabled = true; a.textContent = 'Claude is checking…'; // the panel is drawn again by load()
-          try { S.proposals = await call('claude.checkFit'); } finally { await load(); }
+          try { S.proposals = await call('claude.checkFit', { goal }); } finally { await load(); }
           if (S.proposals.tasks.length) { setView('claude'); toast('Claude proposed restructure tasks: pick the ones to add.'); } else { S.proposals = null; toast('Claude found nothing to restructure for this goal.'); }
           break;
         }

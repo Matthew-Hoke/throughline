@@ -346,6 +346,7 @@ function createService({ root, settings = () => ({}) }) {
 
     'status.update': (s = {}) => {
       mutate(p => {
+        if (s.goal !== undefined) p.goal = String(s.goal).trim().slice(0, 2000);
         if (s.today !== undefined) p.today = Math.max(1, Math.min(p.days, Math.round(+s.today) || p.today));
         if (s.dayState !== undefined && P.DAY_STATES.includes(s.dayState)) p.dayState = s.dayState;
         if (s.latest !== undefined) p.latest = String(s.latest);
@@ -826,7 +827,7 @@ function createService({ root, settings = () => ({}) }) {
       const dir = (await top(null)) || root;
       const map = await mapNow(null, { from: (loadOrNull() || {}).architecture }); // the owner's type is kept
       const r = await C.makePlan({ cwd: dir, goal, days: n, unit: u, notes: String(notes || '').trim(), facts: await projectFacts(dir, map), helpers: helpers(null), settings: getSettings(), today: P.today() });
-      const plan = P.normalize({ ...r.plan, architecture: map, rev: P.exists(root) ? P.load(root).rev + 1 : 0, updated: P.today() });
+      const plan = P.normalize({ ...r.plan, goal, architecture: map, rev: P.exists(root) ? P.load(root).rev + 1 : 0, updated: P.today() });
       if (!plan.tasks.length) throw bad('Claude did not return any tasks. Try again with a more concrete end goal.');
       P.save(root, plan);
       return { title: plan.title, tasks: plan.tasks.length, categories: plan.categories.length, milestones: plan.milestones.length, cost: r.cost };
@@ -858,8 +859,12 @@ function createService({ root, settings = () => ({}) }) {
     },
     // Does the structure suit the goal? Claude reads the code with the map as its reference, says why in a note
     // (kept on the plan for the map panel) and proposes only the restructure tasks the goal needs.
-    'claude.checkFit': async () => {
+    // `goal`: the owner's end goal in their words, saved on the plan when given (an imported plan has none
+    // until the owner writes it). Without one the check is refused, so Claude never grades its own summary.
+    'claude.checkFit': async ({ goal } = {}) => {
+      if (goal !== undefined && String(goal).trim()) mutate(p => { p.goal = String(goal).trim().slice(0, 2000); });
       const plan = P.load(root), m = AR.current(plan.architecture) || await mapNow(plan);
+      if (!String(plan.goal || '').trim()) throw bad('This plan has no end goal in your words yet. Write it first (the map asks for it), so the fit is judged against what you want, not against the plan\'s title.');
       const r = await C.checkFit({ cwd: (await top(plan)) || root, plan, facts: AR.facts(m), settings: getSettings() });
       mutate(p => { p.fitCheck = { note: r.note, tasks: r.tasks.length, at: new Date().toISOString() }; });
       return r;

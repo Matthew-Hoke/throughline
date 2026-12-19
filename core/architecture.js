@@ -90,6 +90,7 @@ function scoreAll(s) {
     folders: x => { const d = find(s.dirs, x); return d && `has a ${d}/ folder`; },
     exts: x => { const m = s.files.filter(f => f.toLowerCase().endsWith(x)), n = m.length; return n && (x[0] === '.' ? `${n} ${x} file${n === 1 ? '' : 's'}` : `has ${m[0]}`); },
   };
+  s.hit = hit; // kept for fitOf: a framework's own layout counts as in place (architectures.json conventions)
   const raw = {};
   for (const t of A.types) {
     const r = raw[t.id] = { score: 0, strong: false, evidence: [] };
@@ -126,11 +127,24 @@ function decide(s) {
 // every layout by id: each type's own, and the monorepo's (for a project whose parts are of different kinds)
 const LAYOUTS = { ...Object.fromEntries(A.types.map(t => [t.id, { ...t.layout, tasks: t.tasks, for: t.name }])), monorepo: A.monorepo };
 const show = p => p.replace(/^\*\*\//, '').replace(/\*/g, '<name>');
+// A framework that lays code out its own way (Django apps, Nest modules, Rails, Spring packages, Next.js
+// routes...) already has the "modules by feature" item, so it is never asked for src/modules/. The first
+// convention whose framework the files or manifests name, for this layout type.
+function convention(id, s) {
+  if (!s.hit) return null;
+  for (const c of (A.conventions && A.conventions.list) || []) {
+    if (!c.types.includes(id)) continue;
+    if ((c.deps || []).some(d => s.hit.deps(d)) || (c.files || []).some(f => s.hit.files(f))) return c;
+  }
+  return null;
+}
 function fitOf(id, s) {
   const lay = LAYOUTS[id];
   if (!lay) return null;
   const items = lay.must.map(m => ({ need: show(m.split('|')[0]), found: found(m, s) }));
-  return { type: id, layout: lay.name, items, missing: items.filter(i => !i.found).map(i => i.need) };
+  const c = items.length && /modules|features|feature|Source|Assets/.test(lay.must[0]) ? convention(id, s) : null;
+  if (c && !items[0].found) items[0].found = `${c.says} (${c.framework}'s own layout)`;
+  return { type: id, layout: lay.name, items, missing: items.filter(i => !i.found).map(i => i.need), convention: c ? c.framework : undefined };
 }
 
 // the board is sure of the code's kind: medium or high confidence, or set by the owner. Only then are its
@@ -169,11 +183,16 @@ function map(dir, { files = null, override = null } = {}) {
 }
 
 // the restructure tasks toward the map's layout: one for each part of it that is missing, when the board is sure
+// The tests task (architectures.json `first`) comes first when tests are missing; every other task says so,
+// because moving folders without tests is the riskiest change on the list (review issue 5).
 function tasksFor(m) {
   const lay = m && m.fit && known(m) && LAYOUTS[m.fit.type];
-  return !lay ? [] : lay.tasks.filter(t => !m.fit.items[t.must].found).map(t => ({
+  if (!lay) return [];
+  const open = lay.tasks.filter(t => !m.fit.items[t.must].found);
+  const tests = open.find(t => t.first);
+  return [...(tests ? [tests] : []), ...open.filter(t => !t.first)].map(t => ({
     name: t.name, doneWhen: t.doneWhen,
-    detail: `From the project map: builds ${m.fit.items[t.must].need}, a part of "${lay.name}"${lay.for ? `, the proven layout for ${lay.for}` : ''}. Check what the code needs before moving files.`,
+    detail: t.first ? t.detail : `From the project map: builds ${m.fit.items[t.must].need}, a part of "${lay.name}"${lay.for ? `, the proven layout for ${lay.for}` : ''}. ${tests ? 'After "Add tests before moving anything". ' : ''}Check what the code needs before moving files.`,
   }));
 }
 
@@ -185,7 +204,7 @@ function facts(m) {
   if (m.runnerUp) out.push(`Runner-up: ${m.runnerUp.name}.`);
   if (m.parts.length) out.push(`Parts: ${m.parts.map(p => `${p.path} (${p.name || 'unclear'})`).join(', ')}.`);
   if (m.fit && known(m)) {
-    out.push(`Proven layout: ${m.fit.layout}. In place: ${m.fit.items.filter(i => i.found).map(i => i.found).join(', ') || 'none'}. Missing: ${m.fit.missing.join(', ') || 'none'}.`);
+    out.push(`Proven layout: ${m.fit.layout}. In place: ${m.fit.items.filter(i => i.found).map(i => i.found).join(', ') || 'none'}. Missing: ${m.fit.missing.join(', ') || 'none'}.${m.fit.convention ? ` ${m.fit.convention} lays modules out its own way; do not ask for src/modules/.` : ''}`);
     if (m.layout) out.push(m.layout.tree.map(l => `  ${l}`).join('\n'));
   }
   return out.join('\n');

@@ -31,7 +31,7 @@ function today() {
 
 function blank({ title = 'Project plan', days = 14 } = {}) {
   return normalize({
-    schema: 1, rev: 0, title, tag: '', lede: '',
+    schema: 1, rev: 0, title, tag: '', lede: '', goal: '',
     days, today: 1, dayState: 'active', updated: today(),
     latest: 'The plan is set up. Add tasks, or ask Claude to propose some.',
     waiting: [], decisions: [],
@@ -70,6 +70,8 @@ function normalize(p) {
     title: str(p.title, 'Project plan'),
     tag: str(p.tag),
     lede: str(p.lede),
+    // the end goal in the owner's own words, whole (the "End goal" decision keeps only a 120-character summary)
+    goal: str(p.goal).slice(0, 2000),
     repo: p.repo ? str(p.repo) : undefined,
     days: Math.max(1, int(p.days, 14)),
     // optional named steps (e.g. stages L0..L6) instead of plain numbered days

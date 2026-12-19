@@ -101,8 +101,8 @@ test('layout fit lists what is in place and what is missing; git-ignored data st
   assert.equal(m.type, 'data-ml');
   assert.deepEqual(m.fit.items.map(i => [i.need, i.found]), [['data/raw/', 'data/raw/'], ['notebooks/', 'notebooks/'], ['src/', 'src/'], ['pipelines/', null], ['tests/', null]]);
   assert.deepEqual(m.fit.missing, ['pipelines/', 'tests/']);
-  assert.deepEqual(m.restructure, ['Make the run repeatable']);
-  assert.match(AR.tasksFor(m)[0].detail, /builds pipelines\/, a part of "Cookiecutter Data Science, with a pipeline"/);
+  assert.deepEqual(m.restructure, ['Add tests before moving anything', 'Make the run repeatable'], 'tests are missing, so the tests task comes first');
+  assert.match(AR.tasksFor(m)[1].detail, /builds pipelines\/, a part of "Cookiecutter Data Science, with a pipeline"[\s\S]*After "Add tests before moving anything"/);
   // the owner's type changes the layout, and the facts for Claude name it as theirs
   const s = AR.map(dir, { files, override: 'cli-scripts' });
   assert.deepEqual([s.type, s.detected, s.fit.layout], ['cli-scripts', 'data-ml', 'Thin CLI over a core, one file per command']);
@@ -136,11 +136,11 @@ test('the board maps a project when a plan is made, keeps it, and adds restructu
   const first = await svc.handle('project.addRestructure');
   plan = P.load(dir);
   const added = plan.tasks.filter(x => first.ids.includes(x.id));
-  assert.deepEqual(added.map(x => x.name), ['Split code into domain modules', 'Build and run from a Dockerfile'], 'openapi.yaml is in place, so no contract task');
+  assert.deepEqual(added.map(x => x.name), ['Add tests before moving anything', 'Split code into domain modules', 'Build and run from a Dockerfile'], 'openapi.yaml is in place, so no contract task; tests first');
   assert.ok(added.every(x => x.doneWhen && x.detail && x.status === 'todo' && x.cat === 'build'), 'not in Research or Data cleaning');
-  assert.deepEqual(added.map(x => x.start), [1, 2], 'one a day from today');
-  assert.deepEqual(await svc.handle('project.addRestructure'), { ids: [], skipped: 2 }, 'pressed twice: no duplicates');
-  assert.equal(P.load(dir).tasks.length, 2);
+  assert.deepEqual(added.map(x => x.start), [1, 2, 3], 'one a day from today');
+  assert.deepEqual(await svc.handle('project.addRestructure'), { ids: [], skipped: 3 }, 'pressed twice: no duplicates');
+  assert.equal(P.load(dir).tasks.length, 3);
 });
 
 test('a board in a subfolder of a bigger repo maps its own folder', async t => {
@@ -162,7 +162,7 @@ test('a plan with no map gets one read on load, unsaved; an import maps afresh a
   const file = () => fs.readFileSync(P.planPath(dir), 'utf8'), before = file();
   assert.equal((await svc.handle('state')).map.type, 'backend-api');
   assert.equal(file(), before, 'opening the board writes nothing');
-  assert.equal((await svc.handle('project.addRestructure')).ids.length, 3, 'the button works from the map read now');
+  assert.equal((await svc.handle('project.addRestructure')).ids.length, 4, 'the button works from the map read now (tests task included)');
   await svc.handle('project.map', { type: 'cli-scripts' });
   // a map saved with older rules (it had goal advice) is read again on load, unsaved, keeping the owner's type
   const OLD = '2000-01-01T00:00:00.000Z';
@@ -195,8 +195,10 @@ test('Claude judges the fit: Make a plan and Check fit get the map as facts, and
 
   // Check fit: one call to a stand-in Claude Code, through the proposals; its note is kept for the map panel
   claude.answer = { tasks: [{ cat: 'build', name: 'Add a server for accounts', start: 1, end: 2, doneWhen: 'People can log in.' }], note: 'The goal needs accounts; the code is only a front end.' };
+  assert.equal(P.load(dir).goal, 'A website where people log in to save recipes', 'the goal matt typed is kept on the plan, whole');
   const r = await createService({ root: dir, settings: { cliPath: process.execPath } }).handle('claude.checkFit');
-  assert.match(claude.prompt, /suits its end goal: Recipes\. A website where people log in to save recipes\./);
+  assert.match(claude.prompt, /the end goal the owner wrote, in their words: "A website where people log in to save recipes"/);
+  assert.doesNotMatch(claude.prompt, /suits its end goal: Recipes\./, 'never the title and summary Claude wrote itself');
   assert.match(claude.prompt, /it can be wrong, so read the code[\s\S]*Web front end/);
   assert.deepEqual([r.tasks.map(x => x.name), r.cost], [['Add a server for accounts'], 0.4]);
   const fc = P.load(dir).fitCheck;
@@ -208,4 +210,41 @@ test('Claude judges the fit: Make a plan and Check fit get the map as facts, and
   await svc.handle('claude.makePlan', { goal: 'A browser game', amount: 5, overwrite: true });
   assert.match(facts, /Project map[^\n]*Game \(Games\), set by the owner/);
   assert.equal(P.load(dir).architecture.override, 'game-dev');
+});
+
+test('the fit check refuses a plan with no goal in the owner\'s words, and keeps the goal once given', async t => {
+  const dir = project(t, 'nogoal', FRONT);
+  P.save(dir, P.normalize({ title: 'Imported', lede: 'Claude wrote this line.', tasks: [{ name: 'x' }] }));
+  const svc = createService({ root: dir, settings: { cliPath: process.execPath } });
+  await assert.rejects(() => svc.handle('claude.checkFit'), /no end goal in your words/);
+  claude.answer = { tasks: [], note: 'Fits.' };
+  await svc.handle('claude.checkFit', { goal: '  A book library tracker for my shelf  ' });
+  assert.equal(P.load(dir).goal, 'A book library tracker for my shelf');
+  assert.match(claude.prompt, /in their words: "A book library tracker for my shelf"/);
+  await svc.handle('status.update', { goal: 'A book library tracker, with loans' });
+  assert.equal(P.load(dir).goal, 'A book library tracker, with loans');
+});
+
+// Review issues 3 and 5: a framework's own module layout counts as in place, and tests come before any move.
+test('a NestJS back end is not told to split into modules it already has; tests come first in the restructure list', async t => {
+  const nest = project(t, 'nest', { 'package.json': { dependencies: { '@nestjs/core': '^10', '@nestjs/common': '^10', express: '^4' } }, 'src/main.ts': '', 'src/users/users.module.ts': '', 'src/users/users.controller.ts': '', 'src/orders/orders.module.ts': '' });
+  const m = AR.map(nest);
+  assert.equal(m.type, 'backend-api');
+  assert.equal(m.fit.convention, 'NestJS');
+  assert.match(m.fit.items[0].found, /Nest modules \(NestJS's own layout\)/);
+  assert.ok(!m.fit.missing.includes('src/modules/<name>/'), 'no src/modules/ demanded of a Nest app');
+  assert.ok(!m.restructure.includes('Split code into domain modules'));
+  const tasks = AR.tasksFor(m);
+  assert.equal(tasks[0].name, 'Add tests before moving anything', 'tests first');
+  assert.ok(tasks.slice(1).every(x => /After "Add tests before moving anything"/.test(x.detail)));
+  assert.match(AR.facts(m), /NestJS lays modules out its own way; do not ask for src\/modules\//);
+  // the same app with tests in place: no tests task, and the rest no longer wait on it
+  const tested = project(t, 'nest2', { 'package.json': { dependencies: { '@nestjs/core': '^10' } }, 'src/main.ts': '', 'src/users/users.module.ts': '', 'test/users.spec.ts': '' });
+  const m2 = AR.map(tested);
+  assert.ok(!AR.tasksFor(m2).some(x => x.first || /Add tests before/.test(x.name)));
+  assert.ok(AR.tasksFor(m2).every(x => !/After "Add tests/.test(x.detail)));
+  // a Django app the same way
+  const dj = project(t, 'django', { 'requirements.txt': 'django==5.0\n', 'manage.py': '', 'shop/apps.py': '', 'shop/models.py': '', 'shop/views.py': '' });
+  const d = AR.map(dj);
+  assert.equal(d.fit && d.fit.convention, 'Django');
 });
