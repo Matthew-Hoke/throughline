@@ -14,9 +14,9 @@ const DAY_STATES = ['active', 'paused', 'done'];
 
 const DEFAULT_CATEGORIES = [
   { id: 'plan', name: 'Planning & design', color: '#4A66E8', blurb: 'What to build and how it should look' },
-  { id: 'build', name: 'Build', color: '#8EA3F7', blurb: 'The code and content that make it work' },
+  { id: 'build', name: 'Build', color: '#7B93FA', blurb: 'The code and content that make it work' },
   { id: 'fix', name: 'Fix & polish', color: '#6F9452', blurb: 'Bugs, feel and finish' },
-  { id: 'ship', name: 'Test & release', color: '#A9C79A', blurb: 'Checks, packaging and getting it to people' },
+  { id: 'ship', name: 'Test & release', color: '#8FB36F', blurb: 'Checks, packaging and getting it to people' },
 ];
 
 function planDir(root) { return path.join(root, DIR); }
