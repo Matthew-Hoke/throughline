@@ -216,6 +216,8 @@ async function screenshot(file) {
   app.quit();
 }
 
+// Windows groups the window under its own taskbar identity instead of electron.exe's
+if (process.platform === 'win32') app.setAppUserModelId('com.matthewhoke.throughline');
 app.whenReady().then(() => {
   protocol.handle('tl', req => {
     const u = new URL(req.url);
