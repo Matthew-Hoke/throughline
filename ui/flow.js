@@ -17,7 +17,7 @@
 window.TLFlow = function createFlow(api) {
   const { S, call, esc, md, trunc, mix, LABEL, MARK, days, stepShort, stepName, hasSteps, toast, fail, reload, saveUi, refill } = api;
 
-  const C = { bg: '#13151A', ok: '#5BD68A', warn: '#F2A33A', track: '#313339' };
+  const C = { bg: '#15181E', bay: '#1E222A', ok: '#6F9452', warn: '#F2A33A', track: '#2C313B', accent: '#4F6CF0' };
   const HOURS_PER_DAY = 6;
   const fmt = n => {
     n = Math.round(n || 0);
@@ -342,7 +342,7 @@ window.TLFlow = function createFlow(api) {
     // work still to do is light (the lighter, the further from being started); a finished task goes
     // dark, its kind's colour pulled towards the done green, and carries a big mark
     const done = t.status === 'done';
-    const fill = done ? mix(mix(col, C.ok, 0.4), C.bg, 0.74) : t.status === 'active' ? mix(col, '#FFFFFF', 0.22) : t.status === 'paused' ? mix(col, '#FFFFFF', 0.42) : mix(col, '#FFFFFF', 0.64);
+    const fill = done ? col : C.bay;
     const darkInk = lum(fill) > 0.42;
     const stamp = done && Pets ? `<i class="fs-stamp" style="color:${mix(fill, darkInk ? '#111318' : '#FFFFFF', 0.34)}">${Pets.stamp(petSet())}</i>` : '';
     let meta;
@@ -356,7 +356,7 @@ window.TLFlow = function createFlow(api) {
     const planning = S.auto && S.auto.running && S.auto.current.includes(t.id);
     return `<button class="fl-shape st-${t.status}${m.sizeFrom === 'guess' ? ' guess' : ''}${darkInk ? ' dark' : ''}${small ? ' sm' : ''}${tall ? ' tall' : ''}${ord === 1 ? ' next' : ''}${planning ? ' planning' : ''}${S.ui.flowSel === t.id ? ' sel' : ''}"
       data-id="${esc(t.id)}" title="${esc(title)}" aria-label="${esc(title)}"
-      style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--c:${col};--edge:${done ? mix(col, C.bg, 0.5) : mix(col, '#111318', 0.35)};--fill:${fill};--ink:${darkInk ? '#111318' : '#F4F6F8'};border-radius:${Math.round(s.h * 0.28)}px">
+      style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--c:${col};--edge:${col};--fill:${fill};--ink:${darkInk ? '#111318' : '#ECEAE3'};border-radius:${Math.round(s.h * 0.28)}px">
       <span class="fs-top">${I.status(t.status)}${I.svg(I.kind(catOf(t)), 'fs-kind')}<span class="fs-id">${esc(t.id)}</span>${ord ? `<span class="fs-ord">${ord === 1 ? 'NEXT' : `#${ord}`}</span>` : ''}</span>
       <span class="fs-name">${esc(t.name)}</span>
       ${small ? '' : `<span class="fs-meta">${meta}${time ? ` · ${time}` : ''} · ${esc(dueLabel(t))}</span>`}
@@ -365,10 +365,10 @@ window.TLFlow = function createFlow(api) {
     </button>`;
   }
 
-  const ring = (frac, extra = '') => {
+  const ring = (frac, extra = '', colour = C.accent, dashed = false) => {
     const circ = 2 * Math.PI * 46;
-    return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="none" stroke="${C.track}" stroke-width="5"/>
-      <circle cx="50" cy="50" r="46" fill="none" stroke="${C.ok}" stroke-width="5" stroke-dasharray="${(frac * circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 50 50)"/>${extra}</svg>`;
+    return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="none" stroke="${C.track}" stroke-width="5"${dashed ? ' stroke-dasharray="5 6"' : ''}/>
+      ${frac > 0 ? `<circle cx="50" cy="50" r="46" fill="none" stroke="${colour}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(frac * circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 50 50)"/>` : ''}${extra}</svg>`;
   };
 
   function dayHtml(c, today) {
@@ -384,7 +384,7 @@ window.TLFlow = function createFlow(api) {
       ${isToday ? '<span class="dt">TODAY</span>' : ''}
       <span class="dl">${esc(dayName(c.d))}</span>
       ${hasSteps() ? `<span class="ds">${esc(trunc(stepName(c.d), 26))}</span>` : ''}
-      <span class="dn">${c.ts.length} task${c.ts.length === 1 ? '' : 's'} · ${c.done} done</span>
+      <span class="dn">${c.done}/${c.ts.length} done</span>
       <span class="dm">${bits.join(' · ')}</span>
     </button>`;
   }
@@ -394,8 +394,8 @@ window.TLFlow = function createFlow(api) {
     const label = `Release ${r.m.name}, ${r.m.when}: ${r.done} of ${r.fed.length} tasks done.`;
     return `<button class="fl-rel${r.m.gate ? ' gate' : ''}${frac === 1 && r.fed.length ? ' ready' : ''}" data-rel="${esc(r.m.id)}" aria-label="${esc(label)}" title="${esc(label)}"
       style="left:${r.cx - r.r}px;top:${r.cy - r.r}px;width:${2 * r.r}px;height:${2 * r.r}px;--d:${2 * r.r}px">
-      ${ring(frac, '<circle cx="50" cy="50" r="39" fill="none" stroke="#C8FF4D" stroke-width="1.5"/>')}
-      <span class="rk">RELEASE</span>
+      ${ring(frac, '', C.ok, true)}
+      <span class="rk">release</span>
       <span class="rl">${esc(trunc(r.m.name, 22))}</span>
       <span class="rw">${esc(trunc(r.m.when || '', 24))}</span>
       <span class="rn">${r.done}/${r.fed.length} tasks${r.hoursLeft ? ` · ≈ ${fmtH(r.hoursLeft)} left` : ''}</span>
@@ -424,6 +424,27 @@ window.TLFlow = function createFlow(api) {
   }
 
   // steps for every task, written in the background (core/service.js auto.*)
+  // the Now panel: the task being worked on, else the first in the order of work
+  function nowHtml(p, M, next) {
+    const now = p.tasks.find(x => x.status === 'active') || next[0];
+    if (!now) return '';
+    const m = M.byTask[now.id] || {};
+    const steps = m.steps ? `step ${Math.min(m.steps.done + 1, m.steps.total)} of ${m.steps.total}` : 'no steps yet';
+    return `<div class="fl-hud now" aria-label="Now">
+      <span class="now-k">Now · ${esc(now.id)} · ${steps}</span>
+      <b class="now-t">${esc(now.name)}</b>
+      ${now.detail || now.doneWhen ? `<span class="now-d">${esc(trunc(now.doneWhen ? `Done when: ${now.doneWhen}` : now.detail, 140))}</span>` : ''}
+      <button class="btn now-b" data-fl="select" data-id="${esc(now.id)}">${m.steps && m.steps.total ? 'Open the prompt' : 'Open the task'}</button>
+    </div>`;
+  }
+
+  const lastRunHtml = () => {
+    const r = S.auto && S.auto.lastRun;
+    if (!r) return '<span class="fl-last">No run yet</span>';
+    const secs = Math.round((r.ms || 0) / 1000);
+    return `<span class="fl-last" title="Measured from the last run, not an estimate">Last run · ${r.tasks} task${r.tasks === 1 ? '' : 's'}${secs ? ` · ${secs} s` : ''} · $${(r.cost || 0).toFixed(2)}</span>`;
+  };
+
   function autoHtml() {
     const a = S.auto;
     if (!S.st.claude.available || !a) return '';
@@ -431,7 +452,7 @@ window.TLFlow = function createFlow(api) {
       const total = a.total || (a.done.length + a.failed.length + a.queue.length + a.current.length);
       return `<span class="fl-chip auto on" title="Claude is writing steps for every unfinished task without them, one at a time. Each task's steps appear as soon as they are written.">${I.svg('sparkle')}<b>Writing steps ${a.done.length + a.failed.length}/${total}</b>${a.current.length ? ` · now ${esc(a.current.join(', '))}` : ''}<button class="btn ghost sm" data-act="auto-stop">Stop</button></span>`;
     }
-    if (a.left.length) return `<button class="btn claude fl-autobtn" data-act="auto-start" title="Claude writes steps for each unfinished task without them that starts by tomorrow, in the background, one at a time (a few minutes and about $1–2 each). Later tasks get theirs when they come up.">${I.svg('sparkle')} Write steps for ${a.left.length} task${a.left.length === 1 ? '' : 's'} due now</button>`;
+    if (a.left.length) return `<button class="btn primary fl-autobtn" data-act="auto-start" title="Claude writes steps for each unfinished task without them that starts by tomorrow, in the background, one at a time. Later tasks get theirs when they come up.">${I.svg('sparkle')} Write prompts · ${a.left.length} task${a.left.length === 1 ? '' : 's'} due now</button>${lastRunHtml()}`;
     return `<span class="fl-chip auto">${I.svg('done')} every open task has steps</span>`;
   }
   function updateAuto() {
@@ -451,11 +472,11 @@ window.TLFlow = function createFlow(api) {
     const next = p.tasks.filter(x => ORDER[x.id]).sort((a, b) => ORDER[a.id] - ORDER[b.id]).slice(0, 5);
     return `
       <div class="fl-hud tl">
-        <div class="fl-ttl"><span class="eyebrow">Flow</span><b>${esc(p.title)}</b></div>
+        <div class="fl-daybig"><b>${hasSteps() ? esc(stepShort(clamp(p.today, 1, p.days))) : clamp(p.today, 1, p.days)}</b><small>of ${p.days} ${hasSteps() ? 'stages' : (p.unit || 'Day').toLowerCase() + 's'} · ${Math.max(0, p.days - clamp(p.today, 1, p.days))} left</small></div>
+        <div class="fl-ttl"><b>${esc(p.title)}</b><span class="eyebrow">${esc(p.tag || 'Flow')}</span></div>
         <div class="fl-chips">
           <span class="fl-chip"><b>${st.done} / ${st.total}</b> done</span>
           <span class="fl-chip">${t.linesDone ? `<b class="pa">+${fmt(t.added)}</b> <b class="pd">−${fmt(t.removed)}</b> lines so far` : `<b>≈ ${fmt(t.doneEst)}</b> lines done (est.)`}</span>
-          <span class="fl-chip"><b>≈ ${fmtH(t.hoursLeft) || '0 h'}</b> left · ${Math.ceil((t.hoursLeft / HOURS_PER_DAY) * 10) / 10} days at ${HOURS_PER_DAY} h</span>
           <span class="fl-auto">${autoHtml()}</span>
           ${cl ? `<button class="btn claude" data-fl="estimate-all"${S.busy.estimate ? ' disabled' : ''}>${S.busy.estimate ? 'Claude is estimating…' : t.unestimated || t.guessed ? 'Estimate with Claude' : 'Re-estimate'}</button>` : ''}
         </div>
@@ -465,8 +486,9 @@ window.TLFlow = function createFlow(api) {
         <button class="btn ghost" data-fl="zoom" data-z="-1" aria-label="Zoom out (−)">−</button>
         <span class="fl-pct">100%</span>
         <button class="btn ghost" data-fl="zoom" data-z="1" aria-label="Zoom in (+)">+</button>
-        <button class="btn primary" data-act="new-task">Add a task</button>
+        <button class="btn" data-act="new-task">Add a task</button>
       </div>
+      ${nowHtml(p, M, next)}
       ${next.length ? `<div class="fl-hud nx" aria-label="Next up, in order">
         <span class="eyebrow">Next up · in order</span>
         ${next.map(x => `<button class="nx-i" data-fl="select" data-id="${esc(x.id)}" style="--c:${catOf(x).color}" title="${esc(`${x.id} · ${x.name}`)}"><b>${ORDER[x.id]}</b>${I.status(x.status)}${I.svg(I.kind(catOf(x)))}<span>${esc(x.name)}</span></button>`).join('')}
