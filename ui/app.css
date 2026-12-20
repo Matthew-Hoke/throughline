@@ -31,6 +31,16 @@
   --radius: 10px; --radius-lg: 16px; --radius-sm: 8px;
 color-scheme: dark;
 }
+/* light: the same tokens on paper; cobalt and moss at the darker value that reads on white */
+:root[data-theme=light] {
+  --bg: #F4F2EC; --bay: #FFFFFF; --bay-hi: #ECEAE3; --line: #D9D6CC; --line-hi: #B9B5A9;
+  --fg: #1B1D22; --muted: #5F5D57; --faint: #8A887F;
+  --accent: #3650D4; --accent-text: #3650D4; --accent-ink: #FFFFFF; --accent-soft: #DDE3FB; --warn: #A95F00; --ok: #3F6B2A; --ok-soft: #DCE8D0; --bad: #C23A3A;
+  --add-bg: #E3F4E6; --add-fg: #14532D; --add-no: #C9E6CF;
+  --del-bg: #FBE4E4; --del-fg: #7A1F1F; --del-no: #F2C6C6;
+  --rail: #E7E4DB; --paper: #FFFFFF;
+  color-scheme: light;
+}
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
@@ -1114,3 +1124,75 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 .hp-meta { grid-column: 2; grid-row: 1 / span 2; font: 500 11px/1 var(--ui); color: var(--muted); }
 .hp-list li > .btn { grid-column: 2; grid-row: 1 / span 2; }
 .mtos-mark { width: 16px; height: 16px; border-radius: 4px; vertical-align: -3px; margin-right: 4px; }
+
+/* ---------------------------------------------------------------- light theme: the hard-coded light text and dark
+   panels from the dark design, remapped to the paper tokens above (cobalt and moss stay as they are) */
+:root[data-theme=light] .tv-links path.lit, :root[data-theme=light] .ov-next, :root[data-theme=light] .sw-why,
+:root[data-theme=light] .chipx b, :root[data-theme=light] .cta-auto b, :root[data-theme=light] .fl-hud.br b,
+:root[data-theme=light] .fl-petbtn, :root[data-theme=light] .chat-q, :root[data-theme=light] .sw-done b,
+:root[data-theme=light] .sw-hold b, :root[data-theme=light] .pet-z, :root[data-theme=light] .pm-who b,
+:root[data-theme=light] .hp-name, :root[data-theme=light] .pm-i.on, :root[data-theme=light] .sw-ask .btn.primary { color: var(--fg); }
+:root[data-theme=light] .ov-next, :root[data-theme=light] .fl-petbtn, :root[data-theme=light] .sc-hold,
+:root[data-theme=light] .pm-i.on, :root[data-theme=light] .hp-tab.on, :root[data-theme=light] .hp-seg.on { background: var(--bay-hi); border-color: var(--line-hi); }
+:root[data-theme=light] .pm-i.on { background: var(--accent-soft); border-color: var(--accent); }
+:root[data-theme=light] .hp-tab.on, :root[data-theme=light] .hp-seg.on { color: var(--fg); }
+:root[data-theme=light] .sw-ask .btn.primary { color: #FFFFFF; }
+:root[data-theme=light] .sc-hold { color: var(--fg); }
+:root[data-theme=light] .cv-chip.on { color: var(--bg); background: var(--fg); border-color: var(--fg); }
+:root[data-theme=light] .cv-rows tr.d td { color: var(--del-fg); background: var(--del-bg); }
+:root[data-theme=light] .cv-rows tr.hl td { color: #6B5A00; background: #FFF6C2; }
+:root[data-theme=light] .make-plan h3, :root[data-theme=light] .fl-chip.auto.on, :root[data-theme=light] .fl-chip.auto.on b,
+:root[data-theme=light] .chipx.is-warn, :root[data-theme=light] .fl-col.today, :root[data-theme=light] .sti-paused,
+:root[data-theme=light] .sw-res.is-miss b, :root[data-theme=light] .ov-dw.is-miss .ic, :root[data-theme=light] .ov-dw.is-miss b,
+:root[data-theme=light] .sw-res.is-miss, :root[data-theme=light] .ov-dw.is-miss, :root[data-theme=light] .btn.danger { color: var(--warn); border-color: var(--warn); }
+:root[data-theme=light] .btn.danger { color: var(--bad); border-color: var(--bad); }
+:root[data-theme=light] .fl-chip.auto.on { background: var(--bay); }
+:root[data-theme=light] .sti-done { color: var(--ok); }
+:root[data-theme=light] .pa, :root[data-theme=light] .fl-chip b.pa { color: var(--ok); }
+:root[data-theme=light] .pd, :root[data-theme=light] .fl-chip b.pd { color: var(--bad); }
+:root[data-theme=light] .answer.err, :root[data-theme=light] .toast.err { color: var(--del-fg); }
+:root[data-theme=light] .fl-shape.lead .fs-ord, :root[data-theme=light] .fl-shape.st-done .fs-ord,
+:root[data-theme=light] .fl-shape.st-active .fs-ord, :root[data-theme=light] .fl-shape.dark .fs-ord { background: var(--fg); color: var(--bg); }
+/* light: the task view's panels, cards and code panel (its greys are written in by hand, so they are remapped here) */
+:root[data-theme=light] .st-view { background: var(--bg); color: var(--fg); }
+:root[data-theme=light] .st-rail, :root[data-theme=light] .rl-back, :root[data-theme=light] .rl-task, :root[data-theme=light] .tv-group,
+:root[data-theme=light] .tb, :root[data-theme=light] .tv-status, :root[data-theme=light] .tile, :root[data-theme=light] .scard,
+:root[data-theme=light] .ov-dw, :root[data-theme=light] .ov-note, :root[data-theme=light] .sw-res, :root[data-theme=light] .sw-verify code,
+:root[data-theme=light] .cv-view, :root[data-theme=light] .cv-chip, :root[data-theme=light] .f-sel, :root[data-theme=light] .back,
+:root[data-theme=light] .ov-est input, :root[data-theme=light] .focus .sh-ask textarea, :root[data-theme=light] .sh-reqs li,
+:root[data-theme=light] .pm-add select, :root[data-theme=light] .lg-ord, :root[data-theme=light] .hp-list li, :root[data-theme=light] .ov-help,
+:root[data-theme=light] .hp-tabs, :root[data-theme=light] .hp-segs, :root[data-theme=light] .make-plan, :root[data-theme=light] .cta-box,
+:root[data-theme=light] .diff, :root[data-theme=light] .toast, :root[data-theme=light] .fl-hub, :root[data-theme=light] .fl-shape.dark .fs-ord,
+:root[data-theme=light] .tabs, :root[data-theme=light] .cv-head, :root[data-theme=light] .cv-more, :root[data-theme=light] .dbar, :root[data-theme=light] .node { background: var(--bay); }
+:root[data-theme=light] .st-rail, :root[data-theme=light] .rl-back, :root[data-theme=light] .rl-task, :root[data-theme=light] .tv-group, :root[data-theme=light] .tb,
+:root[data-theme=light] .tv-status, :root[data-theme=light] .tile, :root[data-theme=light] .scard, :root[data-theme=light] .ov-dw, :root[data-theme=light] .ov-note,
+:root[data-theme=light] .sw-res, :root[data-theme=light] .cv-view, :root[data-theme=light] .cv-chip, :root[data-theme=light] .f-sel, :root[data-theme=light] .back,
+:root[data-theme=light] .ov-est input, :root[data-theme=light] .sh-reqs li, :root[data-theme=light] .pm-add select, :root[data-theme=light] .hp-list li,
+:root[data-theme=light] .ov-help, :root[data-theme=light] .tabs, :root[data-theme=light] .make-plan, :root[data-theme=light] .cta-box { border-color: var(--line); }
+:root[data-theme=light] .st-rail, :root[data-theme=light] .rl-back, :root[data-theme=light] .rl-task, :root[data-theme=light] .tb, :root[data-theme=light] .tv-status,
+:root[data-theme=light] .tile, :root[data-theme=light] .scard, :root[data-theme=light] .ov-dw, :root[data-theme=light] .ov-note, :root[data-theme=light] .sw-res,
+:root[data-theme=light] .cv-view, :root[data-theme=light] .cv-chip, :root[data-theme=light] .f-sel, :root[data-theme=light] .back, :root[data-theme=light] .ov-est input,
+:root[data-theme=light] .sh-reqs li, :root[data-theme=light] .pm-add select, :root[data-theme=light] .hp-list li, :root[data-theme=light] .ov-help, :root[data-theme=light] .tabs,
+:root[data-theme=light] .make-plan, :root[data-theme=light] .cta-box, :root[data-theme=light] .rl-back, :root[data-theme=light] .rl-task, :root[data-theme=light] .focus .sh-ask textarea,
+:root[data-theme=light] .tv-group, :root[data-theme=light] .cv-chip, :root[data-theme=light] .tb { color: var(--fg); }
+:root[data-theme=light] .tb:hover, :root[data-theme=light] .tb:focus-visible, :root[data-theme=light] .ov-next:hover, :root[data-theme=light] .back:hover,
+:root[data-theme=light] .scard.sel, :root[data-theme=light] .rl-task.here, :root[data-theme=light] .cv-more:hover { background: var(--bay-hi); }
+:root[data-theme=light] .scard.is-done { background: #E6F2E8; }
+:root[data-theme=light] .tab.on { color: var(--bg); background: var(--fg); }
+:root[data-theme=light] .tab { color: var(--muted); }
+:root[data-theme=light] .cv-chip.on { color: var(--bg); background: var(--fg); border-color: var(--fg); }
+:root[data-theme=light] .cv-rows tr.a td { color: var(--add-fg); background: var(--add-bg); }
+:root[data-theme=light] .cv-rows tr.hh td { color: var(--muted); background: var(--bay-hi); }
+:root[data-theme=light] .sw-res, :root[data-theme=light] .ov-dw, :root[data-theme=light] .ov-note { color: var(--muted); }
+:root[data-theme=light] .sw-verify code { color: var(--fg); }
+:root[data-theme=light] .sc-miss { color: #FFFFFF; background: var(--warn); }
+:root[data-theme=light] .toast { color: var(--fg); }
+:root[data-theme=light] .fl-shape.dark .fs-ord { color: var(--bg); background: var(--fg); }
+:root[data-theme=light] .focus { background: var(--bay) linear-gradient(var(--c), var(--c)) top / 100% 6px no-repeat; border-color: var(--line-hi); }
+:root[data-theme=light] .focus .sh-ask textarea { background: var(--bay); color: var(--fg); }
+:root[data-theme=light] .scard.is-done .sc-name { color: var(--ok); }
+:root[data-theme=light] .rl-task.is-done .rl-n { color: var(--muted); }
+:root[data-theme=light] .cv-rows td { color: var(--fg); }
+:root[data-theme=light] .cv-rows tr.hl td { color: #6B5A00; }
+:root[data-theme=light] .fl-hud { color: var(--muted); }
+:root[data-theme=light] .fl-hud b { color: var(--fg); }
