@@ -38,13 +38,21 @@ The **desktop app** has no one-click download yet. It runs from the code: see [R
 
 All the pictures show "Pocket Pantry", a made-up demo project (see [Try the demo](#try-the-demo)).
 
+**The task list.** Tasks in the order of work, each with its kind, its milestone, what it waits for and its size. The NEXT tag marks the first task of each role. A terminal button opens Claude Code in the project with the task's brief ready to paste.
+
+![The List view: tasks in order of work with their state, size and NEXT tags](docs/screenshots/list.png)
+
+**The pipeline layout.** The same plan turned on its side: milestones run down the left and the kinds of work are the columns. Flow | Pipeline switches between them, and the choice is saved in the plan.
+
+![The Pipeline layout: milestones down the page, kinds of work across, with the open milestone at full size](docs/screenshots/pipeline.png)
+
 **A task opened into its steps.** Each step shows its language, the agent that does it, its lines, and its prompt. Steps that don't wait on each other sit side by side.
 
 ![The task view: a vertical timeline of steps beside the opened step's prompt](docs/screenshots/task-steps.png)
 
 **The code behind a step.** "Where the change goes" shows the lines as they are now. "Changed" lists what the step changed. *Open in VS Code* jumps there.
 
-![A finished step's Code tab, showing the changed lines of store.js](docs/screenshots/step-code.png)
+![A step's Code tab: where the change goes in app.js and store.js, with the uncommitted lines below](docs/screenshots/step-code.png)
 
 **Every change, what it touched and why.** A change note comes from a commit, or from a snapshot of work you haven't committed yet.
 
@@ -58,7 +66,8 @@ All the pictures show "Pocket Pantry", a made-up demo project (see [Try the demo
 
 | Page | What it shows |
 |---|---|
-| Flow | Days as circles with their tasks around them. A task's size is its lines of work. Scroll to zoom, drag to move, click a circle to zoom into that day, press F to fit. |
+| Flow | Days as circles with their tasks around them. A task's size is its lines of work. Scroll to zoom, drag to move, click a circle to zoom into that day, press F to fit. Flow | Pipeline switches to the pipeline layout (milestones down, kinds of work across). |
+| List | Tasks in the order of work, with role, milestone, what each waits for, state and size. A terminal button opens Claude Code on the task. |
 | Task view | One task over the whole window: its steps, each step's prompt and code, and **Changes you want** (Claude rewrites the prompt with your changes, or adds them word for word). **Break into steps with Claude** writes 6 to 12 steps. |
 | Status | The day you're on, the latest news, progress, what's waiting on you, and the decisions the plan rests on. |
 | Map | Kind of work → task → release. |
