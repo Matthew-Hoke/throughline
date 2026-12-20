@@ -24,12 +24,18 @@ window.TLSteps = function createSteps(api) {
     PowerShell: '#6C8CFF', Shell: '#A6E35A', 'C++': '#FF5C7A', Rust: '#FF9F6B', Go: '#3DF2E0', Lua: '#8C7BFF',
   };
   const SPARE = ['#FF7AD9', '#3DDC97', '#FF9F6B', '#6C8CFF', '#E8DB4F', '#3DF2E0'];
+  // on the light theme the bright language colours are darkened so their labels and bars stay legible on cream
+  const onLight = hex => {
+    if (document.documentElement.dataset.theme !== 'light') return hex;
+    const n = parseInt(hex.slice(1), 16);
+    return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v * 0.62).toString(16).padStart(2, '0')).join('').toUpperCase();
+  };
   const langColor = l => {
-    if (!l || l === 'Other') return '#A1A2A5';
-    if (LANG[l]) return LANG[l];
+    if (!l || l === 'Other') return onLight('#A1A2A5');
+    if (LANG[l]) return onLight(LANG[l]);
     let h = 0;
     for (const c of l) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-    return SPARE[h % SPARE.length];
+    return onLight(SPARE[h % SPARE.length]);
   };
   const STATUS_C = { todo: '#A1A2A5', active: '#FFC53D', paused: '#FF8F3D', done: '#5BD68A' };
   const STEP_LABEL = { todo: 'to do', active: 'in progress', done: 'done' };

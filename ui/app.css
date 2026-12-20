@@ -1197,4 +1197,12 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 :root[data-theme=light] .fl-hud { color: var(--muted); }
 :root[data-theme=light] .fl-hud b { color: var(--fg); }
 :root[data-theme=light] .fl-hud.now, :root[data-theme=light] .fl-hud.now * { color: #FFFFFF; }
+:root[data-theme=light] .ty { color: var(--fg); background: var(--bay); border-color: var(--line-hi); }
+:root[data-theme=light] .ty.on { color: var(--fg); background: var(--bay-hi); }
+:root[data-theme=light] .tt-h, :root[data-theme=light] .tt-none { color: var(--muted); }
 :root[data-theme=light] .fl-hud.now .btn.now-b { color: var(--accent-text); }
+:root[data-theme=light] .sc-meta, :root[data-theme=light] .scard.dim em, :root[data-theme=light] .scard.dim .sc-lang, :root[data-theme=light] .scard.dim .sc-who,
+:root[data-theme=light] .scard.dim .sc-num, :root[data-theme=light] .scard.dim .sc-why { color: var(--muted); }
+:root[data-theme=light] .sc-lang { color: var(--fg); }
+:root[data-theme=light] .sc-who { color: var(--accent-text); }
+:root[data-theme=light] .sc-num { color: var(--fg); }
