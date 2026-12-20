@@ -17,7 +17,16 @@
 window.TLFlow = function createFlow(api) {
   const { S, call, esc, md, trunc, mix, LABEL, MARK, days, stepShort, stepName, hasSteps, toast, fail, reload, saveUi, refill } = api;
 
-  const C = { bg: '#15181E', bay: '#1E222A', ok: '#6F9452', warn: '#F2A33A', track: '#2C313B', accent: '#4A66E8' };
+  const C = { bg: '#15181E', bay: '#1E222A', ok: '#6F9452', warn: '#F2A33A', track: '#2C313B', accent: '#4A66E8', fg: '#ECEAE3' };
+  function readTheme() {
+    const cs = getComputedStyle(document.documentElement);
+    const v = (n, d) => (cs.getPropertyValue(n) || '').trim() || d;
+    C.bg = v('--bg', C.bg); C.bay = v('--bay', C.bay); C.ok = v('--ok', C.ok); C.track = v('--line', C.track); C.accent = v('--accent', C.accent); C.fg = v('--fg', C.fg);
+  }
+  // the kinds of work wear the design's palette: two hues at two values, then tints of them. The plan's own
+  // colours stay in the file; this is how the board shows them.
+  const KIND_PALETTE = ['#4A66E8', '#8EA3F7', '#6F9452', '#A9C79A', '#2F49B8', '#5E7A42', '#B9C6F2', '#CCD9BF'];
+  const kindColor = cat => { const i = plan().categories.findIndex(c => c.id === cat.id); return i < 0 ? cat.color : KIND_PALETTE[i % KIND_PALETTE.length]; };
   const HOURS_PER_DAY = 6;
   const fmt = n => {
     n = Math.round(n || 0);
@@ -33,7 +42,7 @@ window.TLFlow = function createFlow(api) {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const plan = () => S.st.plan;
   const metrics = () => S.st.metrics;
-  const catOf = t => plan().categories.find(c => c.id === t.cat) || { name: t.cat, color: '#A9AAAC' };
+  const catOf = t => { const c = plan().categories.find(x => x.id === t.cat); return c ? { ...c, color: kindColor(c) } : { name: t.cat, color: '#A9AAAC' }; };
   const dueLabel = t => (hasSteps() ? days(t) : `Due D${t.end}`);
   const dayName = d => (hasSteps() ? stepShort(d) : `DAY ${d}`);
   const $v = () => document.getElementById('flow-view');
@@ -364,7 +373,7 @@ window.TLFlow = function createFlow(api) {
     const cx = PAD + maxR;
     const colX = {};
     let x = cx + maxR + SIDE;
-    const cols = cats.map(c => { const o = { id: c.id, name: c.name, color: c.color, x, w: colW[c.id] }; colX[c.id] = x; x += colW[c.id] + COL_GAP; return o; });
+    const cols = cats.map(c => { const o = { id: c.id, name: c.name, color: kindColor(c), x, w: colW[c.id] }; colX[c.id] = x; x += colW[c.id] + COL_GAP; return o; });
     const W = x - COL_GAP + PAD;
     const rows = [];
     let y = PAD + HEAD;
@@ -548,11 +557,13 @@ window.TLFlow = function createFlow(api) {
     const t = M.totals, st = S.st.stats;
     const cl = S.st.claude.available;
     const kinds = p.categories.filter(c => p.tasks.some(x => x.cat === c.id))
-      .map(c => `<span class="lg-k" style="--c:${c.color}"><i>${I.svg(I.kind(c))}</i>${esc(c.name)}</span>`).join('');
+      .map(c => `<span class="lg-k" style="--c:${kindColor(c)}"><i>${I.svg(I.kind(c))}</i>${esc(c.name)}</span>`).join('');
     const next = p.tasks.filter(x => ORDER[x.id]).sort((a, b) => ORDER[a.id] - ORDER[b.id]).slice(0, 5);
     return `
       <div class="fl-hud tl">
-        <div class="fl-daybig"><b>${hasSteps() ? esc(stepShort(clamp(p.today, 1, p.days))) : clamp(p.today, 1, p.days)}</b><small>of ${p.days} ${hasSteps() ? 'stages' : (p.unit || 'Day').toLowerCase() + 's'} · ${Math.max(0, p.days - clamp(p.today, 1, p.days))} left</small></div>
+        <button class="fl-daybig" data-fl="bignum" title="Click to switch between the stage and the hours left">${S.ui.bigNum === 'hours'
+          ? `<b>${esc(fmtH(t.hoursLeft) || '0 h')}</b><small>left · ${Math.ceil((t.hoursLeft / HOURS_PER_DAY) * 10) / 10} days at ${HOURS_PER_DAY} h</small>`
+          : `<b>${hasSteps() ? esc(stepShort(clamp(p.today, 1, p.days))) : clamp(p.today, 1, p.days)}</b><small>of ${p.days} ${hasSteps() ? 'stages' : (p.unit || 'Day').toLowerCase() + 's'} · ${Math.max(0, p.days - clamp(p.today, 1, p.days))} left</small>`}</button>
         <div class="fl-ttl"><b>${esc(p.title)}</b><span class="eyebrow">${esc(p.tag || 'Flow')}</span></div>
         <div class="fl-chips">
           <span class="fl-chip"><b>${st.done} / ${st.total}</b> done</span>
@@ -594,6 +605,16 @@ window.TLFlow = function createFlow(api) {
     box.classList.toggle('lod-mid', cam.s >= 0.3 && cam.s < 0.6);
     const pct = box.querySelector('.fl-pct');
     if (pct) pct.textContent = `${Math.round(cam.s * 100)}%`;
+    if (geo && geo.pipeline) {
+      // past the first row the title panel folds to one line and the column names ride along the top
+      const mini = focusRow > 0;
+      box.classList.toggle('pipe-mini', mini);
+      const strip = box.querySelector('.fl-colstrip');
+      if (strip) {
+        strip.hidden = !mini;
+        strip.querySelectorAll('.fl-colfix').forEach((el, k) => { const c = geo.cols[k]; if (!c) return; el.style.left = `${cam.tx + c.x * cam.s}px`; el.style.width = `${Math.max(60, c.w * cam.s)}px`; });
+      }
+    } else box.classList.remove('pipe-mini');
   }
   function area() {
     const vp = $vp(), box = $v();
@@ -673,6 +694,7 @@ window.TLFlow = function createFlow(api) {
   function render() {
     const box = $v();
     if (!box) return;
+    readTheme();
     const p = plan(), M = metrics();
     ORDER = workOrder(p);
     const w = box.clientWidth || window.innerWidth;
@@ -686,7 +708,7 @@ window.TLFlow = function createFlow(api) {
     } else focusRow = null;
     geo = layout(p, M, clamp(w / Math.max(300, h - 160), 0.8, 3));
     box.innerHTML = `<div class="fl-viewport${geo.pipeline ? ' pipe' : ''}" tabindex="0" aria-label="${geo.pipeline ? 'Pipeline. Scroll to move between milestones, drag to move, Ctrl and scroll to zoom.' : 'Flow of the whole plan. Scroll to zoom, drag to move.'}">${stageHtml(p, M, geo)}</div>
-      ${hudHtml(p, M)}`;
+      ${hudHtml(p, M)}${geo.pipeline ? `<div class="fl-colstrip" aria-hidden="true">${geo.cols.map(c => `<span class="fl-colfix" data-col="${esc(c.id)}" style="--c:${c.color}">${esc(c.name)}</span>`).join('')}</div>` : ''}`;
     if (S.ui.flowSel && !p.tasks.find(t => t.id === S.ui.flowSel)) S.ui.flowSel = null;
     if (cam.root !== S.st.root) { cam.root = S.st.root; cam.auto = true; }
     if (!box.hidden) { if (geo.pipeline) focusTo(focusRow, false); else if (cam.auto) fit(false); else apply(); }
@@ -897,6 +919,7 @@ window.TLFlow = function createFlow(api) {
     try {
       switch (b.dataset.fl) {
         case 'fit': if (geo && geo.pipeline) focusTo(focusRow); else fit(true); break;
+        case 'bignum': S.ui.bigNum = S.ui.bigNum === 'hours' ? 'stage' : 'hours'; saveUi(); render(); break;
         case 'side': S.ui.sideHidden = !S.ui.sideHidden; saveUi(); render(); break;
         case 'layout': focusRow = null; await call('status.update', { layout: b.dataset.layout }); await reload(); if (!(geo && geo.pipeline)) fit(true); break;
         case 'zoom': zoomStep(+b.dataset.z); break;

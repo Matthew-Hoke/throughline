@@ -1016,3 +1016,27 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 .fl-viewport.pipe .fl-rel.folded .rl { font-size: 9px; }
 .fl-viewport.pipe .fl-day.folded, .fl-viewport.pipe .fl-rel.folded { opacity: .8; }
 .fl-viewport.pipe .fl-shape.folded:hover { opacity: 1; }
+
+/* the big number is a button now */
+.fl-daybig { background: transparent; border: 0; padding: 0; color: var(--fg); cursor: pointer; text-align: left; border-radius: 10px; }
+.fl-daybig:hover b { color: var(--accent-text); }
+/* pipeline: the title panel folds to one line once you scroll, and the column names ride along the top */
+.pipe-mini .fl-hud.tl { padding: 8px 14px; gap: 12px; }
+.pipe-mini .fl-hud.tl .fl-daybig b { font-size: 22px; }
+.pipe-mini .fl-hud.tl .fl-daybig small, .pipe-mini .fl-hud.tl .fl-chips, .pipe-mini .fl-hud.tl .eyebrow { display: none; }
+.pipe-mini .fl-hud.tl .fl-ttl b { font-size: 16px; }
+.pipe-mini .fl-hud.tl, .fl-hud.tl { transition: padding .2s; }
+.fl-colstrip { position: absolute; left: 0; right: 0; top: 0; height: 0; z-index: 3; pointer-events: none; }
+.fl-colstrip[hidden] { display: none; }
+.fl-colfix { position: absolute; top: 76px; height: 28px; display: flex; align-items: center; padding: 0 10px; border-radius: var(--radius-sm); background: var(--bay); border: 1px solid var(--line); border-left: 3px solid var(--c); font: 600 11px var(--ui); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.pipe-mini .fl-colhead { opacity: 0; }
+/* folded cards keep their name, lose the rest */
+.fl-viewport.pipe .fl-shape.folded > span { visibility: hidden; }
+.fl-viewport.pipe .fl-shape.folded > .fs-name { visibility: visible; font: 600 10px/1.1 var(--body); -webkit-line-clamp: 1; }
+.fl-viewport.pipe .fl-shape.folded { padding: 0 8px; opacity: .85; }
+/* the step panel: one obvious action when there is no prompt yet */
+.sw-empty { display: grid; gap: 8px; justify-items: start; padding: 6px 0 10px; }
+.sw-write { font-size: 14px; padding: 11px 16px; box-shadow: 0 8px 22px rgba(74,102,232,.3); }
+.tb.claude { color: var(--accent-text); }
+/* the Flow | Pipeline switch in the system: cobalt fill for the one that is on */
+.fl-seg button.on { background: var(--accent); color: #fff; }

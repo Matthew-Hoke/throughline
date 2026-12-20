@@ -61,6 +61,8 @@
   };
   const cache = new Map();
   const saveUi = () => host.saveUi(S.ui);
+  const applyTheme = () => { document.documentElement.dataset.theme = S.ui.theme === 'light' ? 'light' : 'dark'; };
+  applyTheme();
 
   // ------------------------------------------------------------------ helpers
   const $ = (sel, el = document) => el.querySelector(sel);
@@ -116,7 +118,7 @@
     try {
       S.st = await call('state');
       if (S.st.plan) for (const c of S.st.plan.categories) c.color = PALETTE[String(c.color).toUpperCase()] || c.color;
-      if (S.ui.root !== S.st.root) { S.ui = { open: {}, root: S.st.root, pet: S.ui.pet }; S.sel.clear(); cache.clear(); saveUi(); }
+      if (S.ui.root !== S.st.root) { S.ui = { open: {}, root: S.st.root, pet: S.ui.pet, theme: S.ui.theme, bigNum: S.ui.bigNum }; S.sel.clear(); cache.clear(); saveUi(); }
       render();
       if (S.st.exists && S.st.git.isRepo) { loadWorking(); loadCommits(); }
       if (S.st.exists) { checkAuto(); loadChat(); }
@@ -270,6 +272,7 @@
       <nav class="nav">${st && st.exists ? TABS.filter(id => id !== 'reference' || (st.plan.notes && st.plan.notes.length)).map(id => `<a href="#${id}" data-act="nav" data-id="${id}">${{ flow: 'Flow', status: 'Status', map: 'Map', timeline: 'Timeline', days: 'Days', reference: 'Reference', wip: 'In progress', changes: 'Changes', commits: 'Commits', claude: 'Claude' }[id]}</a>`).join('') : ''}</nav>
       <span class="bar-right">
         <span class="claude-pill${c && c.available ? ' on' : ''}" title="${esc(c ? (c.available ? `Claude Code at ${c.cli}` : c.reason) : '')}">${c && c.available ? '● Claude Code' : '○ Claude off'}</span>
+        <button class="btn ghost" data-act="theme" title="Switch between the dark and the light theme">${S.ui.theme === 'light' ? 'Dark' : 'Light'}</button>
         <button class="btn ghost" data-act="refresh" title="Reload the plan and the git state">Refresh</button>
         ${host.kind === 'app' ? '<button class="btn" data-act="open-folder">Open folder…</button>' : ''}
       </span>`;
@@ -1029,6 +1032,7 @@
           window.scrollTo(0, 0);
           break;
         case 'refresh': cache.clear(); await load(); toast('Reloaded'); break;
+        case 'theme': S.ui.theme = S.ui.theme === 'light' ? 'dark' : 'light'; saveUi(); applyTheme(); render(); break;
         case 'refresh-wip': await loadWorking(); break;
         case 'open-folder': await call('host.openFolder'); break;
         case 'auto-start': {

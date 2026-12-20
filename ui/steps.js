@@ -545,7 +545,7 @@ window.TLSteps = function createSteps(api) {
     // the check command: the board runs it on the owner's click and records met from its exit code
     const ver = s.verify && !s.draft ? `<p class="sw-verify"><span class="small mut">Check command</span> <code>${esc(s.verify)}</code> <button class="btn ghost sm" data-st="verify"${busy ? ' disabled' : ''}>Run the check</button></p>` : '';
     return `<div class="sw">
-      ${held || `<p class="sw-why">${s.prompt ? esc(lead(s.prompt)) : 'No prompt yet. Write one with Edit, or ask Claude under Changes you want.'}</p>`}
+      ${held || (s.prompt ? `<p class="sw-why">${esc(lead(s.prompt))}</p>` : `<div class="sw-empty"><p class="sw-why">No prompt yet.</p>${S.st.claude.available ? `<button class="btn primary sw-write" data-st="write-held"${busy ? ' disabled' : ''}>${I.svg('sparkle')} ${busy ? 'Claude is writing it…' : 'Write the prompt with Claude'}</button>` : ''}<span class="small mut">or write it yourself with Edit</span></div>`)}
       <div class="sw-head"><span class="small mut">${s.prompt ? `Prompt · ${s.promptBy ? `by ${esc(s.promptBy)} · ` : ''}${esc(when(s.promptAt))} · version ${(s.history || []).length + 1}` : ''}</span>
         <span>${(s.history || []).length ? '<button class="btn ghost sm" data-st="undo">Undo last rewrite</button>' : ''}${!s.draft && s.status !== 'todo' ? `<button class="btn ghost sm" data-st="result">${r ? 'Edit the result' : 'Add the result'}</button>` : ''}<button class="btn ghost sm" data-st="whole" hidden>Show it all</button></span></div>
       <pre class="prompt fit" tabindex="0">${esc(s.prompt || '')}</pre>
