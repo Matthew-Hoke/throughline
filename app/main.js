@@ -102,14 +102,28 @@ async function hostRequest(method, params) {
       const via = await openInCode(abs, Math.max(1, Math.round(+params.line) || 1));
       return { ok: true, via };
     }
+    case 'host.openUrl': { const u = String(params && params.url || ''); if (/^https:\/\/github\.com\//.test(u)) await shell.openExternal(u); return { ok: true }; }
+    case 'host.mtos': {
+      // the MTOS terminal app, when its path is in the config (claude.mtos or mtos); else a plain terminal
+      const cfg = readCfg();
+      const exe = cfg.mtos || (cfg.claude && cfg.claude.mtos);
+      if (exe && fs.existsSync(exe)) {
+        const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ELECTRON_|CHROME_)/i.test(k)));
+        const ch = spawn(exe, ['--folder', root], { cwd: root, detached: true, stdio: 'ignore', env, windowsHide: false });
+        ch.on('error', () => {}); ch.unref();
+        return { ok: true, via: 'mtos' };
+      }
+      params = Object.assign({}, params, { noMtos: true });
+      // falls through to a terminal
+    }
     case 'host.terminal': {
       // Windows Terminal when it is there, else a plain console; Claude Code starts in the project folder
       if (params && params.brief) clipboard.writeText(params.brief);
       const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ELECTRON_|CHROME_)/i.test(k)));
       const start = (cmd, args) => { const ch = spawn(cmd, args, { cwd: root, detached: true, stdio: 'ignore', env, windowsHide: false }); ch.on('error', () => {}); ch.unref(); };
       if (process.platform === 'win32') {
-        try { execFileSync('where', ['wt'], { stdio: 'ignore', windowsHide: true }); start('wt.exe', ['-d', root, 'cmd', '/k', 'claude']); return { ok: true, via: 'wt' }; } catch { /* no Windows Terminal */ }
-        start('cmd.exe', ['/c', 'start', 'Claude Code', '/d', root, 'cmd', '/k', 'claude']); return { ok: true, via: 'cmd' };
+        try { execFileSync('where', ['wt'], { stdio: 'ignore', windowsHide: true }); start('wt.exe', ['-d', root, 'cmd', '/k', 'claude']); return { ok: true, via: 'wt', noMtos: !!(params && params.noMtos) }; } catch { /* no Windows Terminal */ }
+        start('cmd.exe', ['/c', 'start', 'Claude Code', '/d', root, 'cmd', '/k', 'claude']); return { ok: true, via: 'cmd', noMtos: !!(params && params.noMtos) };
       }
       start('x-terminal-emulator', ['-e', 'claude']); return { ok: true, via: 'x' };
     }

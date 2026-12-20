@@ -12,6 +12,8 @@ const R = require('./results');
 const PE = require('./promptedits');
 const D = require('./drift');
 const SK = require('./skills');
+const RH = require('./repohelp');
+const MT = require('./mtos');
 const APP_ROOT = path.join(__dirname, '..');
 const { parseDiff, fileSummaries } = require('./diff');
 const { fromTrackerHtml, mergeKept } = require('./importer');
@@ -501,6 +503,13 @@ function createService({ root, settings = () => ({}) }) {
     // ---------------------------------------------------------------- steps inside a task
     // Agents and skills a step may name (the project's .claude folders and the built-in ones).
     'helpers.list': () => helpers(loadOrNull()),
+    // repos and skills for a task: recommended from the task itself, searched, installed, installed from GitHub
+    'help.recommend': async ({ taskId, kind = 'repos' }) => { const p = P.load(root); const t = needTask(p, taskId); const q = RH.queryFor(p, t, kind); return { q, items: await RH.search(q, kind) }; },
+    'help.search': async ({ q, kind = 'repos' }) => ({ q, items: await RH.search(String(q || '').trim().slice(0, 120), kind) }),
+    'help.installed': () => RH.installed(root, helpers(loadOrNull())),
+    'help.install': ({ name, kind = 'repos' }) => RH.install(root, String(name || ''), kind),
+    // the task goes to MTOS as sub-agent drafts (never sent: only the Proctor key can)
+    'mtos.send': ({ taskId }) => { const p = P.load(root); needTask(p, taskId); return MT.writeRun(root, p, taskId); },
 
     'subtask.upsert': async ({ taskId, step }) => {
       if (!step || !String(step.name || '').trim()) throw bad('A step needs a name.');
