@@ -399,7 +399,7 @@ window.TLSteps = function createSteps(api) {
     if (t.status === 'done') return '';
     return `<div class="ov-run">
       <button class="btn primary sm" data-st="to-terminal" title="Open a terminal in the project with Claude Code started and this task's brief in the clipboard">${I.svg('terminal')} Insert prompt into terminal</button>
-      <button class="btn sm" data-st="to-mtos" title="Write the steps as MTOS sub-agent drafts and open the MTOS window">${I.svg('forward')} Send to MTOS</button>
+      <button class="btn sm mtos" data-st="to-mtos" title="Write the steps as MTOS sub-agent drafts and open MTOS"><img class="mtos-mark" src="connector.png" alt=""> Send to MTOS</button>
     </div>`;
   }
   function briefOf(t) {
@@ -1057,7 +1057,7 @@ window.TLSteps = function createSteps(api) {
         case 'to-mtos': {
           const w = await call('mtos.send', { taskId: t.id });
           const r = await call('host.mtos', { brief: briefOf(t) });
-          toast(r && r.via === 'mtos' ? `${w.drafts ? w.drafts.length : ''} draft(s) written for MTOS; MTOS is opening.` : `Drafts written to .agent-terminal/drafts for MTOS. MTOS's path is not set (claude.mtos in the config), so a terminal opened instead with the brief in your clipboard.`);
+          toast(r && r.via === 'mtos' ? `${(w.drafts || []).length || 'The'} draft(s) written to .agent-terminal/drafts; MTOS is opening on this project.` : `Drafts written to .agent-terminal/drafts. MTOS was not found (set "mtos" to its program in the config), so a terminal opened instead with the brief in your clipboard.`);
           break;
         }
         case 'hp-kind': H.kind = b.dataset.kind; H.items = null; if (H.mode !== 'inst') await helpLoad(t); else redrawBody(); break;

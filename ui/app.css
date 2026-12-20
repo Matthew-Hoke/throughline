@@ -1113,3 +1113,4 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 .hp-about { grid-column: 1; font: 400 12px/1.4 var(--body); color: #B9BCC4; }
 .hp-meta { grid-column: 2; grid-row: 1 / span 2; font: 500 11px/1 var(--ui); color: var(--muted); }
 .hp-list li > .btn { grid-column: 2; grid-row: 1 / span 2; }
+.mtos-mark { width: 16px; height: 16px; border-radius: 4px; vertical-align: -3px; margin-right: 4px; }
