@@ -27,7 +27,7 @@ window.TLFlow = function createFlow(api) {
   // colours stay in the file; this is how the board shows them.
   // Chae's rules applied: two hues (cobalt, moss), a full run of values from mid to light, nothing muddy; neighbours
   // alternate hue so two kinds side by side never read as one. Light values take dark ink (the card works that out).
-  const KIND_PALETTE = ['#4A66E8', '#6F9452', '#7B93FA', '#8FB36F', '#A9B8FF', '#A9C79A', '#C9D2FF', '#CBDDBF'];
+  const KIND_PALETTE = ['#4F6CF0', '#6F9452', '#7E93F5', '#8FB36F', '#A9B9FA', '#AFC99A', '#CAD3FC', '#CFDFC2'];
   const kindColor = cat => { const i = plan().categories.findIndex(c => c.id === cat.id); return i < 0 ? cat.color : KIND_PALETTE[i % KIND_PALETTE.length]; };
   const HOURS_PER_DAY = 6;
   const fmt = n => {
