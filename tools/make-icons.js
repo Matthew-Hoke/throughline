@@ -1,8 +1,9 @@
 'use strict';
 // Draws the logos into the picture files that can't be SVGs:
 //   vscode/icon.svg -> vscode/icon.png  256 px, the extension's icon in VS Code's Extensions view
-//                      (since 0.16.2 the Throughline x mtos mark: the lime Bent T on mtos's black tile,
-//                      its tail turned into mtos's orange cursor line)
+//                      (since 0.16.2 the Throughline x mtos mark on mtos's black tile: the ">" prompt as a
+//                      winking eye, a blue lowercase t whose crossbar is the closed eye and whose stem
+//                      bends and runs off the edge, and mtos's orange cursor)
 //   app/icon.svg    -> app/icon.png 256 px, and app/icon.ico (16 to 256 px), the desktop app's window
 //                      and taskbar icon (the Bent T on its lime tile)
 // Run from the project folder after changing either SVG:
