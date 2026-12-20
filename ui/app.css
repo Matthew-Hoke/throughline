@@ -1049,3 +1049,11 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 .rail-tgl { position: fixed; left: 10px; top: 10px; z-index: 41; }
 .focus .f-body { align-content: start; }
 .focus .tab-body { align-content: start; }
+
+/* light: a done card shades from its colour into the dark; the lead task of each kind is lit (gradient up to a
+   lighter value) so every role can see what to pick up; the one being worked on, or selected, is lit brightest */
+.fl-shape.st-done { background: linear-gradient(135deg, var(--c) 0%, var(--cd) 100%); }
+.fl-shape.lead { background: linear-gradient(135deg, var(--c) 0%, var(--c2) 100%); border: 1.5px solid var(--c2); }
+.fl-shape.lead.st-active, .fl-shape.lead.sel, .fl-shape.st-active { background: linear-gradient(135deg, var(--c) 0%, var(--c3) 100%); border: 2px solid var(--c3); }
+.fl-shape.lead.st-active, .fl-shape.sel { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--c3); }
+.fl-shape.lead .fs-ord, .fl-shape.st-done .fs-ord, .fl-shape.st-active .fs-ord { background: #15181E; color: #FFFFFF; }

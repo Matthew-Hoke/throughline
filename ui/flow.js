@@ -424,6 +424,16 @@ window.TLFlow = function createFlow(api) {
   }
 
   // ---------------------------------------------------------------- pieces
+  let LEAD = {};
+  function leadsOf(p) {
+    const out = {};
+    for (const c of p.categories) {
+      const list = p.tasks.filter(t => t.cat === c.id && t.status !== 'done').sort((a, b) => (ORDER[a.id] || 1e9) - (ORDER[b.id] || 1e9) || a.start - b.start);
+      const act = list.find(t => t.status === 'active');
+      if (act || list[0]) out[(act || list[0]).id] = true;
+    }
+    return out;
+  }
   function shapeHtml(s, M) {
     const t = s.t, m = M.byTask[t.id];
     const col = catOf(t).color;
@@ -445,9 +455,10 @@ window.TLFlow = function createFlow(api) {
     const ord = ORDER[t.id];
     const title = `${t.id} · ${t.name} · ${LABEL[t.status]}${ord ? ` · number ${ord} in the order of work` : ''} · ${m.size.toLocaleString()} lines (${m.sizeFrom}) · ≈ ${fmt(m.tokens)} tokens${m.steps ? ` · ${m.steps.done}/${m.steps.total} steps done` : ''} · click to open it`;
     const planning = S.auto && S.auto.running && S.auto.current.includes(t.id);
-    return `<button class="fl-shape st-${t.status}${m.sizeFrom === 'guess' ? ' guess' : ''}${darkInk ? ' dark' : ''}${small ? ' sm' : ''}${tall ? ' tall' : ''}${ord === 1 ? ' next' : ''}${planning ? ' planning' : ''}${S.ui.flowSel === t.id ? ' sel' : ''}${s.folded ? ' folded' : ''}"
+    const lead = !!LEAD[t.id];
+    return `<button class="fl-shape st-${t.status}${lead ? ' lead' : ''}${m.sizeFrom === 'guess' ? ' guess' : ''}${darkInk ? ' dark' : ''}${small ? ' sm' : ''}${tall ? ' tall' : ''}${ord === 1 ? ' next' : ''}${planning ? ' planning' : ''}${S.ui.flowSel === t.id ? ' sel' : ''}${s.folded ? ' folded' : ''}"
       data-id="${esc(t.id)}" title="${esc(title)}" aria-label="${esc(title)}"
-      style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--c:${col};--edge:${col};--fill:${fill};--ink:#FFFFFF;border-radius:${Math.round(s.h * 0.28)}px">
+      style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--c:${col};--edge:${col};--fill:${fill};--ink:#FFFFFF;--c2:${mix(col, '#FFFFFF', 0.3)};--c3:${mix(col, '#FFFFFF', 0.5)};--cd:${mix(col, C.bg, 0.32)};border-radius:${Math.round(s.h * 0.28)}px">
       <span class="fs-top">${I.status(t.status)}${I.svg(I.kind(catOf(t)), 'fs-kind')}<span class="fs-id">${esc(t.id)}</span>${ord ? `<span class="fs-ord">${ord === 1 ? 'NEXT' : `#${ord}`}</span>` : ''}</span>
       <span class="fs-name">${esc(t.name)}</span>
       ${small ? '' : `<span class="fs-meta">${meta}${time ? ` · ${time}` : ''} · ${esc(dueLabel(t))}</span>`}
@@ -704,6 +715,7 @@ window.TLFlow = function createFlow(api) {
     readTheme();
     const p = plan(), M = metrics();
     ORDER = workOrder(p);
+    LEAD = leadsOf(p);
     const w = box.clientWidth || window.innerWidth;
     const h = box.clientHeight || window.innerHeight - 50;
     if (p.layout === 'pipeline') {
