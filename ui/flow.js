@@ -17,7 +17,7 @@
 window.TLFlow = function createFlow(api) {
   const { S, call, esc, md, trunc, mix, LABEL, MARK, days, stepShort, stepName, hasSteps, toast, fail, reload, saveUi, refill } = api;
 
-  const C = { bg: '#15181E', bay: '#1E222A', ok: '#6F9452', warn: '#F2A33A', track: '#2C313B', accent: '#4F6CF0' };
+  const C = { bg: '#15181E', bay: '#1E222A', ok: '#6F9452', warn: '#F2A33A', track: '#2C313B', accent: '#4A66E8' };
   const HOURS_PER_DAY = 6;
   const fmt = n => {
     n = Math.round(n || 0);
@@ -406,7 +406,8 @@ window.TLFlow = function createFlow(api) {
     // work still to do is light (the lighter, the further from being started); a finished task goes
     // dark, its kind's colour pulled towards the done green, and carries a big mark
     const done = t.status === 'done';
-    const fill = done ? col : C.bay;
+    // done: solid in its kind's colour. In progress: a stronger tint; to do: a light tint, so the kind still reads when zoomed out
+    const fill = done ? col : t.status === 'active' ? mix(col, C.bay, 0.66) : t.status === 'paused' ? mix(col, C.bay, 0.88) : mix(col, C.bay, 0.8);
     const darkInk = lum(fill) > 0.42;
     const stamp = done && Pets ? `<i class="fs-stamp" style="color:${mix(fill, darkInk ? '#111318' : '#FFFFFF', 0.34)}">${Pets.stamp(petSet())}</i>` : '';
     let meta;
@@ -495,7 +496,9 @@ window.TLFlow = function createFlow(api) {
     if (!now) return '';
     const m = M.byTask[now.id] || {};
     const steps = m.steps ? `step ${Math.min(m.steps.done + 1, m.steps.total)} of ${m.steps.total}` : 'no steps yet';
+    if (S.ui.sideHidden) return `<button class="fl-hud side-tab" data-fl="side" title="Show Now and Next up"><i></i>Now · ${esc(now.id)} ▸</button>`;
     return `<div class="fl-hud now" aria-label="Now">
+      <button class="now-x" data-fl="side" title="Hide Now and Next up" aria-label="Hide the side panels">–</button>
       <span class="now-k">Now · ${esc(now.id)} · ${steps}</span>
       <b class="now-t">${esc(now.name)}</b>
       ${now.detail || now.doneWhen ? `<span class="now-d">${esc(trunc(now.doneWhen ? `Done when: ${now.doneWhen}` : now.detail, 140))}</span>` : ''}
@@ -555,7 +558,7 @@ window.TLFlow = function createFlow(api) {
         <button class="btn" data-act="new-task">Add a task</button>
       </div>
       ${nowHtml(p, M, next)}
-      ${next.length ? `<div class="fl-hud nx" aria-label="Next up, in order">
+      ${next.length && !S.ui.sideHidden ? `<div class="fl-hud nx" aria-label="Next up, in order">
         <span class="eyebrow">Next up · in order</span>
         ${next.map(x => `<button class="nx-i" data-fl="select" data-id="${esc(x.id)}" style="--c:${catOf(x).color}" title="${esc(`${x.id} · ${x.name}`)}"><b>${ORDER[x.id]}</b>${I.status(x.status)}${I.svg(I.kind(catOf(x)))}<span>${esc(x.name)}</span></button>`).join('')}
       </div>` : ''}
@@ -625,6 +628,21 @@ window.TLFlow = function createFlow(api) {
     cam.ty = my - (my - cam.ty) * (s2 / cam.s);
     cam.s = s2; cam.auto = false; cam.focus = null;
     apply();
+  }
+  // wheel zoom eases toward where the wheel is heading instead of jumping a notch per tick
+  let zg = null, zraf = null;
+  function smoothZoomAt(mx, my, s2) {
+    zg = { mx, my, s: clamp(s2, minScale(), 2.5) };
+    if (tween) { cancelAnimationFrame(tween); tween = null; }
+    if (zraf) return;
+    const step = () => {
+      if (!zg) { zraf = null; return; }
+      const d = zg.s - cam.s;
+      if (Math.abs(d) < 0.0015) { zoomAt(zg.mx, zg.my, zg.s); zg = null; zraf = null; return; }
+      zoomAt(zg.mx, zg.my, cam.s + d * 0.28);
+      zraf = requestAnimationFrame(step);
+    };
+    zraf = requestAnimationFrame(step);
   }
   function zoomStep(dir) {
     const a = area();
@@ -722,7 +740,7 @@ window.TLFlow = function createFlow(api) {
     e.preventDefault();
     const r = vp.getBoundingClientRect();
     if (e.shiftKey && !e.ctrlKey) { cam.tx -= e.deltaY || e.deltaX; cam.auto = false; apply(); return; }
-    zoomAt(e.clientX - r.left, e.clientY - r.top, cam.s * Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016)));
+    smoothZoomAt(e.clientX - r.left, e.clientY - r.top, (zg ? zg.s : cam.s) * Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016)));
   }, { passive: false });
 
   const nearestDay = pt => {
@@ -804,6 +822,7 @@ window.TLFlow = function createFlow(api) {
     try {
       switch (b.dataset.fl) {
         case 'fit': fit(true); break;
+        case 'side': S.ui.sideHidden = !S.ui.sideHidden; saveUi(); render(); break;
         case 'layout': await call('status.update', { layout: b.dataset.layout }); await reload(); fit(true); break;
         case 'zoom': zoomStep(+b.dataset.z); break;
         case 'select': select(b.dataset.id); break;

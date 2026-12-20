@@ -13,10 +13,10 @@ const STATUSES = ['todo', 'active', 'paused', 'done'];
 const DAY_STATES = ['active', 'paused', 'done'];
 
 const DEFAULT_CATEGORIES = [
-  { id: 'plan', name: 'Planning & design', color: '#7B61FF', blurb: 'What to build and how it should look' },
-  { id: 'build', name: 'Build', color: '#B6F23D', blurb: 'The code and content that make it work' },
-  { id: 'fix', name: 'Fix & polish', color: '#FF5C7A', blurb: 'Bugs, feel and finish' },
-  { id: 'ship', name: 'Test & release', color: '#E66DFF', blurb: 'Checks, packaging and getting it to people' },
+  { id: 'plan', name: 'Planning & design', color: '#4A66E8', blurb: 'What to build and how it should look' },
+  { id: 'build', name: 'Build', color: '#8EA3F7', blurb: 'The code and content that make it work' },
+  { id: 'fix', name: 'Fix & polish', color: '#6F9452', blurb: 'Bugs, feel and finish' },
+  { id: 'ship', name: 'Test & release', color: '#A9C79A', blurb: 'Checks, packaging and getting it to people' },
 ];
 
 function planDir(root) { return path.join(root, DIR); }
