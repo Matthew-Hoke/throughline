@@ -724,7 +724,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
 .fs-ord { margin-left: auto; padding: 2px 6px; font: 600 10px var(--ui); color: var(--fg); background: var(--bg); border-radius: 999px; }
 .fl-shape .fs-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .fl-shape.dark .sti, .fl-shape.dark .fs-kind { color: #111318; }
-.fl-shape.next { box-shadow: 0 0 0 2px var(--accent), 0 8px 24px rgba(79,108,240,.35); }
+.fl-shape.next { box-shadow: 0 0 0 2px var(--accent), 0 8px 24px #2A3669; }
 .fl-shape.next .fs-ord { color: #111318; background: var(--accent); }
 .fl-hud.nx { right: 12px; top: 230px; display: grid; gap: 6px; width: 300px; }
 .fl-hud.now { right: 12px; top: 66px; width: 300px; display: grid; gap: 6px; background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -984,8 +984,8 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 .fl-seg button.on { background: var(--fg); color: var(--bg); font-weight: 600; }
 
 /* the right-hand panels (Now, Next up) fold into a tab */
-.now-x { position: absolute; right: 10px; top: 10px; width: 26px; height: 26px; border-radius: 7px; border: 0; background: rgba(255,255,255,.18); color: #fff; font: 700 14px/1 var(--ui); cursor: pointer; }
-.now-x:hover { background: rgba(255,255,255,.3); }
+.now-x { position: absolute; right: 10px; top: 10px; width: 26px; height: 26px; border-radius: 7px; border: 0; background: #6B82EC; color: #fff; font: 700 14px/1 var(--ui); cursor: pointer; }
+.now-x:hover { background: #8398F0; }
 .fl-hud.side-tab { right: 12px; top: 66px; padding: 8px 12px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font: 600 12px var(--ui); color: var(--fg); border-color: var(--accent); }
 .fl-hud.side-tab i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 
@@ -1028,7 +1028,7 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 .pipe-mini .fl-hud.tl, .fl-hud.tl { transition: padding .2s; }
 .fl-colstrip { position: absolute; left: 0; right: 0; top: 0; height: 0; z-index: 3; pointer-events: none; }
 .fl-colstrip[hidden] { display: none; }
-.fl-colfix { position: absolute; top: 76px; height: 28px; display: flex; align-items: center; padding: 0 10px; border-radius: var(--radius-sm); background: var(--bay); border: 1px solid var(--line); border-left: 3px solid var(--c); font: 600 11px var(--ui); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.fl-colfix { position: absolute; top: 76px; height: 28px; display: flex; align-items: center; padding: 0 10px; border-radius: var(--radius-sm); background: var(--bay); border: 1px solid var(--line); border-left: 3px solid var(--c); font: 600 11px var(--ui); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 18px #0B0D12; }
 .pipe-mini .fl-colhead { opacity: 0; }
 /* folded cards keep their name, lose the rest */
 .fl-viewport.pipe .fl-shape.folded > span { visibility: hidden; }
@@ -1036,7 +1036,7 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 .fl-viewport.pipe .fl-shape.folded { padding: 0 8px; opacity: .85; }
 /* the step panel: one obvious action when there is no prompt yet */
 .sw-empty { display: grid; gap: 8px; justify-items: start; padding: 6px 0 10px; }
-.sw-write { font-size: 14px; padding: 11px 16px; box-shadow: 0 8px 22px rgba(74,102,232,.3); }
+.sw-write { font-size: 14px; padding: 11px 16px; box-shadow: 0 8px 22px #2A3669; }
 .tb.claude { color: var(--accent-text); }
 /* the Flow | Pipeline switch in the system: cobalt fill for the one that is on */
 .fl-seg button.on { background: var(--accent); color: #fff; }
