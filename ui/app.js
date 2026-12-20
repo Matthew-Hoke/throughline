@@ -225,7 +225,7 @@
     if (!st.exists) { $('#app').innerHTML = welcome(); setView('details'); return; }
     const p = st.plan;
     $('#app').innerHTML = [
-      headerHtml(p), statusHtml(p, st), mapHtml(p), timelineHtml(p), daysHtml(p), referenceHtml(p),
+      headerHtml(p), listHtml(p), statusHtml(p, st), mapHtml(p), timelineHtml(p), daysHtml(p), referenceHtml(p),
       wipHtml(), changesHtml(p), commitsHtml(), claudeHtml(p),
       `<footer>Plan file <code>.throughline/plan.json</code> · revision ${p.rev} · updated ${esc(p.updated)}${p.repo ? ` · code from <code>${esc(p.repo)}</code>` : ''}${st.git.isRepo ? ` · branch <code>${esc(st.git.branch)}</code> at <code>${esc(st.git.head)}</code>` : ''}</footer>`,
     ].join('');
@@ -236,7 +236,7 @@
 
   // Every tab is its own page. Flow fills the screen; the others show one part
   // of the board each, laid out as on the original tracker page.
-  const TABS = ['flow', 'status', 'map', 'timeline', 'days', 'reference', 'wip', 'changes', 'commits', 'claude'];
+  const TABS = ['flow', 'list', 'status', 'map', 'timeline', 'days', 'reference', 'wip', 'changes', 'commits', 'claude'];
   function setView(v) {
     const fv = $('#flow-view');
     document.documentElement.style.setProperty('--bar-h', `${$('.bar').offsetHeight}px`);
@@ -269,7 +269,7 @@
     $('#bar').innerHTML = `
       <span class="brand">${window.TLIcons.mark}Throughline</span>
       <span class="proj" title="${esc(st ? st.root : '')}">${esc(st ? st.name : '')}</span>
-      <nav class="nav">${st && st.exists ? TABS.filter(id => id !== 'reference' || (st.plan.notes && st.plan.notes.length)).map(id => `<a href="#${id}" data-act="nav" data-id="${id}">${{ flow: 'Flow', status: 'Status', map: 'Map', timeline: 'Timeline', days: 'Days', reference: 'Reference', wip: 'In progress', changes: 'Changes', commits: 'Commits', claude: 'Claude' }[id]}</a>`).join('') : ''}</nav>
+      <nav class="nav">${st && st.exists ? TABS.filter(id => id !== 'reference' || (st.plan.notes && st.plan.notes.length)).map(id => `<a href="#${id}" data-act="nav" data-id="${id}">${{ flow: 'Flow', list: 'List', status: 'Status', map: 'Map', timeline: 'Timeline', days: 'Days', reference: 'Reference', wip: 'In progress', changes: 'Changes', commits: 'Commits', claude: 'Claude' }[id]}</a>`).join('') : ''}</nav>
       <span class="bar-right">
         <span class="claude-pill${c && c.available ? ' on' : ''}" title="${esc(c ? (c.available ? `Claude Code at ${c.cli}` : c.reason) : '')}">${c && c.available ? '● Claude Code' : '○ Claude off'}</span>
         <button class="btn ghost" data-act="theme" title="Switch between the dark and the light theme">${S.ui.theme === 'light' ? 'Dark' : 'Light'}</button>
@@ -648,6 +648,65 @@
     if (fs.length > limit) rows.push(`<div class="more-row"><button class="btn ghost" data-act="show-all" data-group="${esc(seg)}">Show all ${fs.length} files</button></div>`);
     return rows.join('');
   }
+  // ---- the list: every task as a row in the order of work, with its role, its milestone, what it waits for,
+  // its state and its size. The lead task of each role is marked NEXT: the one that role picks up.
+  function listHtml(p) {
+    const M = S.st.metrics || { byTask: {} };
+    const order = flow ? flow.order() : {};
+    const leads = flow ? flow.leads() : {};
+    const done = p.tasks.filter(t => t.status === 'done').length;
+    const pct = p.tasks.length ? Math.round(done * 100 / p.tasks.length) : 0;
+    const catOf = id => p.categories.find(c => c.id === id) || { name: id, color: '#9A9890' };
+    const colOf = c => (flow ? flow.kindColor(c) : c.color);
+    const ms = id => (p.milestones.find(m => m.id === id) || {}).name || '';
+    const preds = {};
+    for (const c of p.categories) {
+      const chain = p.tasks.filter(t => t.cat === c.id).sort((a, b) => a.start - b.start || a.end - b.end);
+      chain.forEach((t, i) => { preds[t.id] = t.after && t.after.length ? t.after.slice() : i ? [chain[i - 1].id] : []; });
+    }
+    const nameOf = id => (p.tasks.find(t => t.id === id) || { name: id }).name;
+    const rows = p.tasks.slice().sort((a, b) => (a.status === 'done' ? 0 : 1) - (b.status === 'done' ? 0 : 1) || (order[a.id] || 0) - (order[b.id] || 0) || a.start - b.start);
+    const fmtH = flow ? flow.fmtH : h => `${h} h`;
+    const fmt = flow ? flow.fmt : n => String(n);
+    const I = window.TLIcons;
+    return `<section id="list">
+      <div class="lst-head">
+        <div><h2 class="lst-title">Task list</h2><div class="lst-prog"><span class="lst-bar"><i style="width:${pct}%"></i></span><span class="small muted">${done} of ${p.tasks.length} tasks done · ${pct}%</span></div></div>
+        <span class="btns">
+          ${host.kind === 'app' ? `<button class="btn" data-act="terminal" title="Open a terminal in this project with Claude Code started">${I.svg('terminal')} Terminal</button>` : ''}
+          <button class="btn" data-act="edit-plan">Edit team</button>
+          <button class="btn primary" data-act="new-task">+ New task</button>
+        </span>
+      </div>
+      <div class="lst">${rows.map(t => {
+        const m = M.byTask[t.id] || {};
+        const c = catOf(t.cat), col = colOf(c);
+        const after = (preds[t.id] || []).filter(x => (p.tasks.find(y => y.id === x) || {}).status !== 'done');
+        const blocked = t.status === 'todo' && after.length;
+        const st = t.status === 'done' ? 'done' : blocked ? 'blocked' : t.status;
+        const stLabel = { done: 'Done', active: 'In progress', paused: 'Paused', blocked: 'Blocked', todo: 'Ready' }[st];
+        const size = t.status === 'done' ? (m.spent ? `${fmtH(m.spent)}` : '') : m.hoursLeft != null ? `≈ ${fmtH(m.hoursLeft)}` : '';
+        const lines = m.size ? `${m.sizeFrom === 'actual' ? '' : 'est. '}${fmt(m.size)} lines` : '';
+        return `<div class="lst-row st-${st}${leads[t.id] ? ' lead' : ''}" data-act="list-open" data-id="${esc(t.id)}" role="button" tabindex="0">
+          <span class="lst-n">${t.status === 'done' ? I.svg('done') : order[t.id] ? `#${order[t.id]}` : ''}</span>
+          <span class="lst-main">
+            <span class="lst-name">${esc(t.name)}${leads[t.id] ? '<b class="lst-next">NEXT</b>' : ''}</span>
+            <span class="lst-sub"><span class="lst-role" style="--c:${col}"><i></i>${esc(t.role || c.name)}</span><span class="muted">· ${esc(c.name)}${t.feeds ? ` · ${esc(ms(t.feeds))}` : ''}</span></span>
+            ${after.length ? `<span class="lst-after muted small">After ${esc(after.map(nameOf).join(', '))}</span>` : ''}
+          </span>
+          <span class="lst-st"><i class="sti sti-${st}">${I.svg(st === 'blocked' ? 'lock' : st)}</i>${stLabel}</span>
+          <span class="lst-size mono small">${size}${size && lines ? ' · ' : ''}${lines}</span>
+          <span class="lst-go">${host.kind === 'app' && t.status !== 'done' ? `<button class="btn ghost sm" data-act="terminal" data-id="${esc(t.id)}" title="Open a terminal here with Claude Code and this task's brief in the clipboard">${I.svg('terminal')}</button>` : ''}</span>
+        </div>`; }).join('')}</div>
+    </section>`;
+  }
+
+  // the brief a terminal gets for a task: name, what done means, the detail and the steps so far
+  function briefOf(t) {
+    const steps = (t.steps || []).map((x, i) => `${i + 1}. [${x.status || 'todo'}] ${x.name || x.text || ''}`).join('\n');
+    return [`Task ${t.id}: ${t.name}`, t.role ? `Role: ${t.role}` : '', t.doneWhen ? `Done when: ${t.doneWhen}` : '', t.detail ? `\n${t.detail}` : '', steps ? `\nSteps:\n${steps}` : '', '\nWork in this repository. Read the project text first. Stay within the task; flag anything outside it instead of doing it.'].filter(Boolean).join('\n');
+  }
+
   function wipHtml() {
     const git = S.st.git;
     const cl = S.st.claude.available;
@@ -1046,6 +1105,13 @@
         case 'auto-stop': await call('auto.stop'); toast('Stopped. The steps written so far stay.'); await checkAuto(); break;
         case 'import-tracker': { const r = await call('host.importTracker'); if (r) { toast(`Imported ${r.tasks} tasks and ${r.changes} change notes`); await load(); } break; }
         case 'goto-task': gotoTask(id); break;
+        case 'list-open': { if (e.target.closest('[data-act="terminal"]')) break; showTab('flow'); if (flow && flow.steps) { flow.render(); flow.steps.open(id); } break; }
+        case 'terminal': {
+          const t = id ? S.st.plan.tasks.find(x => x.id === id) : null;
+          await call('host.terminal', { brief: t ? briefOf(t) : '' });
+          toast(t ? `Terminal opened with Claude Code. The brief for ${t.id} is in your clipboard: paste it to start.` : `Terminal opened in ${S.st.name} with Claude Code.`);
+          break;
+        }
         case 'goto-change': e.preventDefault(); goto(`change-${id}`); break;
         case 'new-task': taskDialog(null); break;
         case 'edit-task': taskDialog(id); break;

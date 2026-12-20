@@ -5,7 +5,7 @@
 //
 //   npm run app -- [--project <folder>] [--screenshot <file.png> [--expand]]
 
-const { app, BrowserWindow, ipcMain, dialog, protocol, net, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, net, Menu, shell, clipboard } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -101,6 +101,17 @@ async function hostRequest(method, params) {
       if (!fs.existsSync(abs)) throw new Error('That file no longer exists in the working tree.');
       const via = await openInCode(abs, Math.max(1, Math.round(+params.line) || 1));
       return { ok: true, via };
+    }
+    case 'host.terminal': {
+      // Windows Terminal when it is there, else a plain console; Claude Code starts in the project folder
+      if (params && params.brief) clipboard.writeText(params.brief);
+      const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ELECTRON_|CHROME_)/i.test(k)));
+      const start = (cmd, args) => { const ch = spawn(cmd, args, { cwd: root, detached: true, stdio: 'ignore', env, windowsHide: false }); ch.on('error', () => {}); ch.unref(); };
+      if (process.platform === 'win32') {
+        try { execFileSync('where', ['wt'], { stdio: 'ignore', windowsHide: true }); start('wt.exe', ['-d', root, 'cmd', '/k', 'claude']); return { ok: true, via: 'wt' }; } catch { /* no Windows Terminal */ }
+        start('cmd.exe', ['/c', 'start', 'Claude Code', '/d', root, 'cmd', '/k', 'claude']); return { ok: true, via: 'cmd' };
+      }
+      start('x-terminal-emulator', ['-e', 'claude']); return { ok: true, via: 'x' };
     }
     case 'host.importTracker': {
       const r = await dialog.showOpenDialog(win, { title: 'Choose a tracker page', properties: ['openFile'], filters: [{ name: 'Tracker page', extensions: ['html', 'htm'] }] });

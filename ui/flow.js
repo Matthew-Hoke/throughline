@@ -1011,5 +1011,5 @@ window.TLFlow = function createFlow(api) {
     if (cam.auto) fit(false);
   });
 
-  return { render, mount, fit, steps: stepsView, updateAuto, updatePets };
+  return { render, mount, fit, steps: stepsView, updateAuto, updatePets, order: () => workOrder(plan()), leads: () => leadsOf(plan()), kindColor, fmt, fmtH };
 };
