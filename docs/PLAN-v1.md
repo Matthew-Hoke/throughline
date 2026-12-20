@@ -23,9 +23,9 @@ Model before skin before screens. The boards show four things the plan cannot st
 | Week | Milestone | Gate | What is true at the end |
 |---|---|---|---|
 | 1 | Clean slate | yes | One clone, pushed, calibrated, model set. |
-| 2 | System and model | yes | Tokens and fonts in the repo; plan stores where, size, code, states; lanes per type; old plans migrate. |
+| 2 | System and model | yes | Tokens and fonts in the repo; plan stores where, size, code, states; lanes per type; old plans migrate; data inventory written; 200 labelled repos and generator trees collected. |
 | 3 | New skin | no | The whole app wears the new theme, light and dark, with the rail and side column; nothing redesigned yet. |
-| 5 | New screens | yes | Flow v2, the lane board, the Task screen, stat strip, Next up; other tabs re-skinned; VS Code parity. |
+| 5 | New screens | yes | Flow v2, the lane board, the Task screen, stat strip, Next up; other tabs re-skinned; VS Code parity; restructure history and work sizes researched so cards and fit checks cite evidence. |
 | 6 | Learning on | no | Architecture outcomes, holds, reviews and baselines are logged; one export command. |
 | 7 | On five projects | yes | Start from a goal, import from markdown, detection checked on the five, installer, error states; all five installed. |
 | 10 | Test window closes | yes | Fourteen days of use, criteria met or not, export run, retro written, v2 backlog ordered. |
@@ -79,6 +79,20 @@ _Every action leaves a record the lab can learn from_
 - **DATA-3 Review step after each task** (week 6) — done when: Finishing a task asks one question: what would you change about how it was broken down; answer goes to prompt-edits. BOARD-4 on the skills board.
 - **DATA-4 Baseline snapshot on first open** (week 6) — done when: First open of a project saves file count, type, fit, lane fill; later opens diff against it. Day 0 for growth curves (DATA-3 on the skills board). Cheap now, impossible later.
 - **DATA-5 `tl export-data` bundle** (week 6) — done when: One command zips results, prompt edits, plan snapshots, map scans and baselines with paths anonymised. What you hand to the lab, or to me, after the test window.
+- **DATA-0 Data inventory: have, missing, not needed** (week 2) — done when: `brain/research/data-inventory.md` lists every number the UI shows or the lab uses, where it comes from today, and whether it is measured, estimated or invented. Starts honest: "lines done (est.)" and "hours left" are invented until TEST-3 gives real numbers. Anything with no path to real data gets removed from the UI or marked as a guess.
+
+### Research: the data we lack
+_Find or make the data the advice and the estimates rest on_
+
+- **RES-1 Labelled project set: 200 public repos** (week 2–3) — done when: `brain/research/project-set.md` + `data/labels.csv`: 200 repos labelled type, framework, size, monorepo yes/no, by manifest and tree; 20 per type. Sources: GitHub topics per type, the SWE-bench Verified repo list, framework showcases. Labels by manifest and tree, spot-checked by hand. DATA-1 on the skills board widened from "my projects" to a set detection can be scored on.
+- **RES-2 Generator trees for every framework** (week 2) — done when: `data/generators/<framework>/tree.txt` for Next, Nuxt, SvelteKit, Angular, Rails, Django, Laravel, NestJS, Spring, Expo, Flutter, Godot, Unity, Cookiecutter DS, Terraform. Run each generator once in a temp folder, keep the tree only. Ground truth for `conventions`; DATA-2 on the skills board.
+- **RES-3 Detection scorecard** (week 3) — done when: Confusion matrix of `architecture.js` on RES-1; precision per type in HANDOFF; every miss is a test in architecture.test.js. The first time detection has a number. Rerun after every change to signals.
+- **RES-4 Restructure history from real repos** (week 4–5) — done when: `brain/research/restructures.md`: 30 folder-move commits or PRs from 15 repos, with the stated reason and what the tree was before and after. `git log --diff-filter=R --stat` finds moves; the PR or commit message gives the reason. DATA-3 and DATA-5 on the skills board. This is the evidence the fit check cites instead of "the research says".
+- **RES-5 How work is really sized** (week 4–5) — done when: `brain/research/work-sizes.md`: PR size (lines, files) and PRs per milestone for 15 repos, by project type; a default `size` per kind of task derived from it. REF-3 on the skills board. Replaces the made-up 3-to-9 squares with distributions. Also the basis of the step count the step prompter asks for.
+- **RES-6 Hours per line: what we can and cannot know** (week 5) — done when: One page: why public data cannot give hours per line, what the test window will log instead (start/stop per task), and how the stat strip phrases it until then. COCOMO-style tables are decades old and per-language; do not import them. Until TEST-3 the strip says "≈ N lines left", not hours.
+- **RES-7 Reference tasks with hidden tests** (week 6–7) — done when: 20 tasks from SWE-bench Verified mapped to Throughline tasks (where, size, kind) with the hidden test as the check. REF-1 and REF-2 on the skills board. What the outcome lab will run; collecting them is research, running them is v2.
+- **RES-8 Judge calibration on the real model** (week 1) — done when: Same as HOUSE-3; listed here so the research category shows what the lab rests on. FOUND-3. Noise numbers go in the data inventory.
+- **RES-9 Privacy line for exported data** (week 6) — done when: `docs/data-policy.md`: what `tl export-data` includes (paths anonymised, no file contents, no secrets, no prompts with code pasted in) and what it never includes. Written before the first export exists, so the exporter is built to it.
 
 ### Onboarding and install
 _From a bare repo to a board in one sitting_
@@ -95,7 +109,7 @@ _Two weeks on five real projects_
 
 - **TEST-1 Test protocol** (week 8) — done when: A one-page protocol: use it daily, what to note, when to overrule, what never to do by hand. Written before day 1 of the window so the data is comparable.
 - **TEST-2 Success and kill criteria** (week 8) — done when: Numbers agreed up front: tasks finished per day, checks met without overrule, prompt edits per task, detection hits on five projects. If the kill criteria hit in week 1, stop and fix rather than finish the window.
-- **TEST-3 Two weeks of use** (week 8–10) — done when: Fourteen days of results across the five projects; weekly brain log entries. The point of v1. Nothing new gets built during the window except bug fixes.
+- **TEST-3 Two weeks of use, with time logged** (week 8–10) — done when: Fourteen days of results across the five projects; start/stop per task so hours per line exists for the first time; weekly brain log entries. The point of v1. Nothing new gets built during the window except bug fixes.
 - **TEST-4 Retro and v2 backlog** (week 10) — done when: `tl export-data` run; a retro in the brain vault; v2 backlog ordered by what the data says. Also the moment to run the habits review you asked for.
 
 ### Deferred to v2
@@ -106,11 +120,33 @@ _Known, wanted, not before the test_
 - **LATER-3 Outcome lab and reference tasks** (week 10) — done when: REF-1, REF-2, REF-3 on the skills board. Needs the export bundle from the test window first.
 - **LATER-4 Live sharing, crew figures, monthly lab run** (week 10) — done when: LIVE_SHARING_PLAN.md, the mascots, KEEP-1 and KEEP-2. Wanted, not before the test.
 
+## Data: what we have, what is missing, what we do not need
+
+| Number or claim | Where it shows | Today | Needed for | How we get it | Task |
+|---|---|---|---|---|---|
+| Project type and framework | Map, lanes, fit | Detected from manifests, never scored | Advice that is right more often than not | 200 labelled repos, scorecard | RES-1, RES-3 |
+| Framework conventions | Fit ("Rails's own layout") | 13 hand-written | Not fighting the framework | Generator trees | RES-2 |
+| Lanes per type | Lane board | Not stored | Putting a card in a lane | `lanes` in architectures.json, found-in-repo | MODEL-1, MODEL-4 |
+| Why to restructure, and when | Fit check note, restructure tasks | "the research says" | Evidence a person can check | 30 real restructure commits with reasons | RES-4 |
+| Task size (squares) | Cards, Next up | Invented 3–9 | Honest sizes and step counts | PR size distributions by type | RES-5 |
+| Lines done (est.) | Stat strip | Estimated, basis unclear | Progress that means something | Keep, but label as estimate until TEST-3 | DATA-0 |
+| Hours left, days at 6 h | Stat strip | Invented | Scheduling | Start/stop per task in the test window; no public source | RES-6, TEST-3 |
+| Judge noise | Lab gate, ablate, retest | Never measured on the real model | Trusting any promote/retire | Calibrate twice | RES-8 / HOUSE-3 |
+| Did a suggestion help | Nowhere | Not logged | Measuring architecture advice | Outcome log per suggestion | DATA-1 |
+| Why a check was overruled or a task held | results.jsonl partly | Reason not captured | Tuning the prompter on real friction | Reason fields | DATA-2 |
+| Repo growth over time | Nowhere | No day 0 | Growth curves | Baseline snapshot on first open | DATA-4 |
+| Reference tasks with hidden tests | Lab | None | Outcome lab (v2) | 20 from SWE-bench Verified | RES-7 |
+
+Not needed for v1, and not collected: file contents, prompts with pasted code, anything that leaves the machine, per-keystroke telemetry, model token counts beyond cost, other people's projects. The export is paths-anonymised plan snapshots, results, prompt edits, map scans and baselines, and nothing else (RES-9).
+
+
 ## Decisions already made
 
 - Model before skin before screens.
 - Milestones reuse the existing windows and releases; Flow v2 is a re-skin of the existing renderer, connectors unchanged.
 - The step prompter is the only skill in v1. Interviewer, planner, verifier, reviewer, guardian, coordinator and coach wait for test-window data.
+- Research runs beside the build, not before it: RES-1 to RES-3 in weeks 2–3, RES-4 to RES-6 in weeks 4–5, RES-7 and RES-9 in weeks 6–7. Each lands as a brain note with a Dataview tag so the lab can read it.
+- Numbers the UI cannot back are labelled as estimates or removed; nothing is shown as measured that is not.
 - The test window has written criteria before day 1 and allows bug fixes only.
 - Fonts self-hosted; no CDN in a desktop app.
 
