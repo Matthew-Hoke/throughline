@@ -178,7 +178,7 @@ window.TLSteps = function createSteps(api) {
           ${tool('link', 'Links', 'data-st="links"')}
           ${claude ? tool('sparkle', 'Ask Claude', `data-act="ask-task" data-id="${esc(t.id)}"`) : ''}
         </div>
-        <button class="tv-x" data-st="close" title="Close (Esc)" aria-label="Close the task and go back to Flow">${I.svg('x')}</button>
+        <button class="tv-x" data-st="close" title="Close (Esc)" aria-label="Close the task and go back">${I.svg('x')}</button>
       </div>
     </header>`;
   }
@@ -654,7 +654,7 @@ window.TLSteps = function createSteps(api) {
     const group = (label, list, empty) => `<div class="rl-g"><span class="rl-h">${label}</span>${list.length ? list.map(x => miniHtml(x)).join('') : `<p class="rl-none">${empty}</p>`}</div>`;
     const more = r.sameKind.slice(0, 6);
     return `<nav class="st-rail" aria-label="Tasks related to ${esc(t.id)}">
-      <button class="rl-back" data-st="close" title="Back to Flow (Esc)">${I.svg('back')}<span class="st-brand">${I.mark}Throughline</span></button>
+      <button class="rl-back" data-st="close" title="Back (Esc)">${I.svg('back')}<span class="st-brand">${I.mark}Throughline</span></button>
       ${group('Comes before', r.before, 'Nothing: it can start at once.')}
       <div class="rl-g"><span class="rl-h">This task</span>${miniHtml(t, true)}</div>
       ${group('Leads to', r.after, 'Nothing waits on it.')}
