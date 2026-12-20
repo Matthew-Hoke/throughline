@@ -332,6 +332,7 @@ function createService({ root, settings = () => ({}) }) {
         if (s.dayState !== undefined && P.DAY_STATES.includes(s.dayState)) p.dayState = s.dayState;
         if (s.latest !== undefined) p.latest = String(s.latest);
         if (Array.isArray(s.waiting)) p.waiting = s.waiting.map(String).filter(x => x.trim());
+        if (s.layout === 'flow' || s.layout === 'pipeline') p.layout = s.layout;
       });
       return { ok: true };
     },

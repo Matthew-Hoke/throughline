@@ -975,3 +975,8 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 .sw-ask .btn.on { color: #111318; background: #5BD68A; border-color: #5BD68A; }
 .sw-ask .btn.warn.on { background: #FF8F3D; border-color: #FF8F3D; }
 .sw-ask .btn.primary { color: #F4F6F8; background: var(--accent); border-color: var(--accent); }
+/* pipeline layout: column heads for the kinds of work, and the Flow | Pipeline switch */
+.fl-colhead { position: absolute; z-index: 1; height: 30px; display: flex; align-items: center; padding: 0 12px; border-radius: var(--radius-sm); background: var(--bay); border: 1px solid var(--line); border-left: 3px solid var(--c); font: 600 12px var(--ui); color: var(--fg); }
+.fl-seg { display: inline-flex; padding: 3px; border-radius: 9px; background: var(--bg); border: 1px solid var(--line); margin: 0 4px; }
+.fl-seg button { font: 500 12px var(--ui); color: var(--fg); background: transparent; border: 0; border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+.fl-seg button.on { background: var(--fg); color: var(--bg); font-weight: 600; }

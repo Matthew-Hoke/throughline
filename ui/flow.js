@@ -235,6 +235,10 @@ window.TLFlow = function createFlow(api) {
     for (const c of dayCells) { seq.push(c); for (const r of rels.filter(x => x.day === c.d)) seq.push(r); }
     for (const r of rels.filter(x => !x.day)) seq.push(r);
 
+    // pipeline: milestones run down the left, the kinds of work are the columns (plan.layout, picked by hand;
+    // the project's own stages take over once tasks know where they live, MODEL-1)
+    if (p.layout === 'pipeline') return layoutPipeline(p, M, { shapes, dayCells, rels, seq, GAP, PAD, stackH, sortTs });
+
     // wrap into the number of rows whose overall shape best matches the screen
     const rowWidth = line => line.reduce((n, c) => n + c.w, 0) + CELL_GAP * (line.length - 1);
     const total = rowWidth(seq);
@@ -308,8 +312,13 @@ window.TLFlow = function createFlow(api) {
         spine.push({ wrap: true, d: `M${a.cx},${a.cy + a.r} C${a.cx},${a.cy + a.r + 170} ${b.cx},${b.cy - b.r - 170} ${b.cx},${b.cy - b.r}` });
       }
     }
-    // order of the work (shown when a shape is pointed at): each kind's tasks
-    // in turn, or explicit "comes after" links
+    const { chains, feeds } = linksOf(p, shapes, rels);
+    return { W, H, seq, dayCells, rels, rows, shapes, spokes, spine, chains, feeds };
+  }
+
+  // order of the work (shown when a shape is pointed at): each kind's tasks in turn, or explicit
+  // "comes after" links; and what feeds each release (shown when the release is pointed at)
+  function linksOf(p, shapes, rels) {
     const ord = (a, b) => a.start - b.start || a.end - b.end || p.tasks.indexOf(a) - p.tasks.indexOf(b);
     const chains = [];
     const link = (from, to, bad) => {
@@ -332,7 +341,62 @@ window.TLFlow = function createFlow(api) {
         feeds.push({ a: t.id, b: `rel:${r.m.id}`, d: `M${x1},${y1} C${x1},${(y1 + y2) / 2} ${x2},${(y1 + y2) / 2} ${x2},${y2}` });
       }
     }
-    return { W, H, seq, dayCells, rels, rows, shapes, spokes, spine, chains, feeds };
+    return { chains, feeds };
+  }
+
+  // The pipeline layout. Same pieces (circles, cards, spokes, spine) turned on their side: one row per
+  // circle going down, one column per kind of work going across; a card sits in its kind's column on
+  // its circle's row and fans off the circle on a curve.
+  function layoutPipeline(p, M, { shapes, dayCells, rels, seq, GAP, PAD, stackH, sortTs }) {
+    const COL_GAP = 28, ROW_GAP = 44, SIDE = 56, HEAD = 44;
+    const cats = p.categories.filter(c => p.tasks.some(t => t.cat === c.id));
+    for (const s of Object.values(shapes)) { s.w = Math.min(s.w, 236); }
+    const colW = {};
+    for (const c of cats) colW[c.id] = Math.max(170, ...p.tasks.filter(t => t.cat === c.id).map(t => shapes[t.id].w));
+    const maxR = Math.max(...seq.map(c => c.r));
+    const cx = PAD + maxR;
+    const colX = {};
+    let x = cx + maxR + SIDE;
+    const cols = cats.map(c => { const o = { id: c.id, name: c.name, color: c.color, x, w: colW[c.id] }; colX[c.id] = x; x += colW[c.id] + COL_GAP; return o; });
+    const W = x - COL_GAP + PAD;
+    const rows = [];
+    let y = PAD + HEAD;
+    for (const c of seq) {
+      const byCol = {};
+      if (c.kind === 'day') for (const t of sortTs([...c.ts])) (byCol[t.cat] = byCol[t.cat] || []).push(t);
+      const rowH = Math.max(2 * c.r, ...Object.values(byCol).map(stackH));
+      const mid = y + rowH / 2;
+      c.cx = cx; c.cy = mid; c.row = rows.length; c.top = y; c.x = cx - c.r;
+      if (c.kind === 'day') {
+        for (const [cat, list] of Object.entries(byCol)) {
+          let yy = mid - stackH(list) / 2;
+          for (const t of list) { const s = shapes[t.id]; s.x = Math.round(colX[cat]); s.y = Math.round(yy); s.cell = c; s.side = 'right'; yy += s.h + GAP; }
+        }
+      }
+      rows.push({ top: y, mid, h: rowH });
+      y += rowH + ROW_GAP;
+    }
+    const H = y - ROW_GAP + PAD;
+    // spokes: circle to each card's left edge, done cards from the lower half of the ring
+    const spokes = [];
+    for (const c of dayCells) {
+      const list = [...c.left, ...c.right];
+      list.forEach((t, i) => {
+        const s = shapes[t.id];
+        const a = -0.7 + (list.length > 1 ? i / (list.length - 1) : 0.5) * 1.4;
+        const px = c.cx + c.r * Math.cos(a), py = c.cy + c.r * Math.sin(a);
+        const x2 = s.x, y2 = s.y + s.h / 2, dx = Math.max(40, (x2 - px) / 2);
+        spokes.push({ a: t.id, b: `day:${c.d}`, d: `M${px},${py} C${px + dx},${py} ${x2 - dx},${y2} ${x2},${y2}`, out: t.status !== 'done' });
+      });
+    }
+    // the spine: straight down the left, circle to circle
+    const spine = [];
+    for (let i = 0; i + 1 < seq.length; i++) {
+      const a = seq[i], b = seq[i + 1];
+      spine.push({ d: `M${a.cx},${a.cy + a.r} C${a.cx},${a.cy + a.r + 30} ${b.cx},${b.cy - b.r - 30} ${b.cx},${b.cy - b.r}` });
+    }
+    const { chains, feeds } = linksOf(p, shapes, rels);
+    return { W, H, seq, dayCells, rels, rows, shapes, spokes, spine, chains, feeds, cols, colsTop: PAD };
   }
 
   // ---------------------------------------------------------------- pieces
@@ -417,6 +481,7 @@ window.TLFlow = function createFlow(api) {
         ${g.chains.map(l => path(`fl-chain${l.bad ? ' bad' : ''}`, l)).join('')}
         ${g.feeds.map(l => path('fl-feed', l)).join('')}
       </svg>
+      ${g.cols ? g.cols.map(c => `<div class="fl-colhead" style="left:${c.x}px;top:${g.colsTop}px;width:${c.w}px;--c:${c.color}"><b>${esc(c.name)}</b></div>`).join('') : ''}
       ${g.seq.map(c => (c.kind === 'day' ? dayHtml(c, today) : relHtml(c))).join('')}
       ${Object.values(g.shapes).map(s => shapeHtml(s, M)).join('')}
       ${petsHtml(p, g)}
@@ -486,6 +551,7 @@ window.TLFlow = function createFlow(api) {
         <button class="btn ghost" data-fl="zoom" data-z="-1" aria-label="Zoom out (−)">−</button>
         <span class="fl-pct">100%</span>
         <button class="btn ghost" data-fl="zoom" data-z="1" aria-label="Zoom in (+)">+</button>
+        <span class="fl-seg" role="group" aria-label="Layout"><button class="${p.layout === 'pipeline' ? '' : 'on'}" data-fl="layout" data-layout="flow">Flow</button><button class="${p.layout === 'pipeline' ? 'on' : ''}" data-fl="layout" data-layout="pipeline">Pipeline</button></span>
         <button class="btn" data-act="new-task">Add a task</button>
       </div>
       ${nowHtml(p, M, next)}
@@ -738,6 +804,7 @@ window.TLFlow = function createFlow(api) {
     try {
       switch (b.dataset.fl) {
         case 'fit': fit(true); break;
+        case 'layout': await call('status.update', { layout: b.dataset.layout }); await reload(); fit(true); break;
         case 'zoom': zoomStep(+b.dataset.z); break;
         case 'select': select(b.dataset.id); break;
         case 'pet-menu': { petMenuOpen = !petMenuOpen; const m = $v().querySelector('.fl-hud.pm'); if (m) m.hidden = !petMenuOpen; break; }
