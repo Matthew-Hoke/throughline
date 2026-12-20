@@ -62,6 +62,10 @@ All the pictures show "Pocket Pantry", a made-up demo project (see [Try the demo
 
 ![The Timeline page with four bands over ten days](docs/screenshots/timeline.png)
 
+**Light theme.** The Light button in the top bar switches the board to a cream background; Dark switches back.
+
+![The Flow view on the light theme](docs/screenshots/flow-light.png)
+
 ## The pages of the board
 
 | Page | What it shows |
