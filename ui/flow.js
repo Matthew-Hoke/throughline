@@ -28,7 +28,7 @@ window.TLFlow = function createFlow(api) {
   // Chae's rules applied: two hues (cobalt, moss), a full run of values from mid to light, nothing muddy; neighbours
   // alternate hue so two kinds side by side never read as one. Light values take dark ink (the card works that out).
   // one hue per job, all at the same bright value as the two you picked: cobalt, moss, plum, amber; then a lighter step of each
-  const KIND_PALETTE = ['#4F6CF0', '#6F9452', '#7D5BC7', '#2F8F89', '#7E93F5', '#8FB36F', '#A48BE0', '#5FB3AD'];
+  const KIND_PALETTE = ['#4F6CF0', '#6F9452', '#7D5BC7', '#C25B8C', '#7E93F5', '#8FB36F', '#A48BE0', '#D98AB4'];
   const kindColor = cat => { const i = plan().categories.findIndex(c => c.id === cat.id); return i < 0 ? cat.color : KIND_PALETTE[i % KIND_PALETTE.length]; };
   const HOURS_PER_DAY = 6;
   const fmt = n => {
@@ -428,7 +428,7 @@ window.TLFlow = function createFlow(api) {
   function leadsOf(p) {
     const out = {};
     for (const c of p.categories) {
-      const list = p.tasks.filter(t => t.cat === c.id && t.status !== 'done').sort((a, b) => (ORDER[a.id] || 1e9) - (ORDER[b.id] || 1e9) || a.start - b.start);
+      const list = p.tasks.filter(t => t.cat === c.id && t.status !== 'done' && t.status !== 'paused').sort((a, b) => (ORDER[a.id] || 1e9) - (ORDER[b.id] || 1e9) || a.start - b.start);
       const act = list.find(t => t.status === 'active');
       if (act || list[0]) out[(act || list[0]).id] = true;
     }

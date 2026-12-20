@@ -294,7 +294,8 @@ dialog .dh { display: flex; justify-content: space-between; align-items: center;
 .fl-shape { position: absolute; z-index: 1; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 8px 16px; text-align: left;
   background: var(--fill); color: var(--ink); border: 1.5px solid var(--c); cursor: grab; overflow: hidden; touch-action: none; }
 .fl-shape.st-active { border: 2px solid var(--c); }
-.fl-shape.st-paused { border: 1.5px dashed var(--muted); color: var(--muted); }
+.fl-shape.st-paused { border: 1.5px dashed var(--muted); color: var(--fg); background: var(--bay); }
+.fl-shape.st-paused .fs-name { color: var(--fg); }
 .fl-shape.guess { border-style: dashed; }
 .fl-shape:hover { box-shadow: 0 0 0 2px var(--accent); }
 .fl-shape.sel { box-shadow: 0 0 0 3px var(--accent); }
@@ -1057,3 +1058,4 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 .fl-shape.lead.st-active, .fl-shape.lead.sel, .fl-shape.st-active { background: linear-gradient(135deg, var(--c) 0%, var(--c3) 100%); border: 2px solid var(--c3); }
 .fl-shape.lead.st-active, .fl-shape.sel { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--c3); }
 .fl-shape.lead .fs-ord, .fl-shape.st-done .fs-ord, .fl-shape.st-active .fs-ord { background: #15181E; color: #FFFFFF; }
+.fl-shape.st-paused, .fl-shape.st-paused.lead, .fl-shape.st-paused.sel { background: var(--bay); border-color: var(--muted); box-shadow: none; }
