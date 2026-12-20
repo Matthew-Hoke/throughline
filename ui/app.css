@@ -1040,3 +1040,11 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 .tb.claude { color: var(--accent-text); }
 /* the Flow | Pipeline switch in the system: cobalt fill for the one that is on */
 .fl-seg button.on { background: var(--accent); color: #fff; }
+
+/* task page: the related-tasks column is a drawer, closed by default; the focus panel packs to the top */
+.st-view { grid-template-columns: 0 minmax(0, 1fr); }
+.st-view.rail-open { grid-template-columns: clamp(220px, 19vw, 330px) minmax(0, 1fr); }
+.st-view:not(.rail-open) .st-rail { display: none; }
+.rail-tgl { position: fixed; left: 10px; top: 10px; z-index: 41; }
+.focus .f-body { align-content: start; }
+.focus .tab-body { align-content: start; }

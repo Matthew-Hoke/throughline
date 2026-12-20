@@ -27,7 +27,8 @@ window.TLFlow = function createFlow(api) {
   // colours stay in the file; this is how the board shows them.
   // Chae's rules applied: two hues (cobalt, moss), a full run of values from mid to light, nothing muddy; neighbours
   // alternate hue so two kinds side by side never read as one. Light values take dark ink (the card works that out).
-  const KIND_PALETTE = ['#4F6CF0', '#6F9452', '#7E93F5', '#8FB36F', '#A9B9FA', '#AFC99A', '#CAD3FC', '#CFDFC2'];
+  // one hue per job, all at the same bright value as the two you picked: cobalt, moss, plum, amber; then a lighter step of each
+  const KIND_PALETTE = ['#4F6CF0', '#6F9452', '#7D5BC7', '#C9933A', '#7E93F5', '#8FB36F', '#A48BE0', '#DDB36A'];
   const kindColor = cat => { const i = plan().categories.findIndex(c => c.id === cat.id); return i < 0 ? cat.color : KIND_PALETTE[i % KIND_PALETTE.length]; };
   const HOURS_PER_DAY = 6;
   const fmt = n => {
@@ -433,7 +434,7 @@ window.TLFlow = function createFlow(api) {
     // every card wears its kind's colour at full strength (the tints read as mud); the state is the edge:
     // done solid, in progress a bright ring, to do a dashed edge in a deeper shade, paused greyed
     const fill = t.status === 'paused' ? mix(col, C.bay, 0.7) : col;
-    const darkInk = lum(fill) > 0.42;
+    const darkInk = lum(fill) > 0.22;
     const stamp = done && Pets ? `<i class="fs-stamp" style="color:${mix(fill, darkInk ? '#111318' : '#FFFFFF', 0.34)}">${Pets.stamp(petSet())}</i>` : '';
     let meta;
     if (m.sizeFrom === 'actual') meta = `<b class="pa">+${fmt(m.added)}</b> <b class="pd">−${fmt(m.removed)}</b> lines`;
@@ -577,6 +578,7 @@ window.TLFlow = function createFlow(api) {
         </div>
       </div>
       <div class="fl-hud tr">
+        <button class="btn ghost" data-act="theme" title="Switch between the dark and the light theme">${S.ui.theme === 'light' ? '☾ Dark' : '☀ Light'}</button>
         <button class="btn" data-fl="fit" title="Fit everything on screen (F)">Fit</button>
         <button class="btn ghost" data-fl="zoom" data-z="-1" aria-label="Zoom out (−)">−</button>
         <span class="fl-pct">100%</span>

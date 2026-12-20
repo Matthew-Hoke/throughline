@@ -15,6 +15,7 @@
 
 window.TLSteps = function createSteps(api) {
   const { S, call, esc, md, trunc, mix, LABEL, MARK, days, toast, fail, reload, dialog, head, val, checked, catOf, fmt } = api;
+  const saveUi = api.saveUi || (() => {});
   const I = window.TLIcons;
 
   const LANG = {
@@ -703,7 +704,9 @@ window.TLSteps = function createSteps(api) {
     el.setAttribute('aria-label', `${t.id}: ${t.name}`);
     const keep = keepFocus(el);
     const s = V.sel && stepsOf(t).find(x => x.id === V.sel);
+    el.classList.toggle('rail-open', !!S.ui.railOpen);
     el.innerHTML = `${railHtml(t)}
+      <button class="btn ghost sm rail-tgl" data-st="rail" title="${S.ui.railOpen ? 'Hide related tasks' : 'Show related tasks'}">${S.ui.railOpen ? '◀ Related' : '▶ Related'}</button>
       <div class="tv">${headerHtml(t)}${summaryHtml(t)}
         <div class="tv-body">
           ${laneHtml(t)}
@@ -1032,6 +1035,7 @@ window.TLSteps = function createSteps(api) {
         }
         case 'ask-skip': delete V.ask[`${t.id}.${V.sel}`]; render(); break;
         case 'write-held': await request('claude', ''); break;
+        case 'rail': S.ui.railOpen = !S.ui.railOpen; saveUi(); refresh(); break;
         case 'goal': {
           const want = b.dataset.met === 'yes';
           await call('task.goal', { id: t.id, met: t.goalMet === want ? null : want });
