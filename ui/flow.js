@@ -28,7 +28,7 @@ window.TLFlow = function createFlow(api) {
   // Chae's rules applied: two hues (cobalt, moss), a full run of values from mid to light, nothing muddy; neighbours
   // alternate hue so two kinds side by side never read as one. Light values take dark ink (the card works that out).
   // one hue per job, all at the same bright value as the two you picked: cobalt, moss, plum, amber; then a lighter step of each
-  const KIND_PALETTE = ['#4F6CF0', '#6F9452', '#7D5BC7', '#C9933A', '#7E93F5', '#8FB36F', '#A48BE0', '#DDB36A'];
+  const KIND_PALETTE = ['#4F6CF0', '#6F9452', '#7D5BC7', '#2F8F89', '#7E93F5', '#8FB36F', '#A48BE0', '#5FB3AD'];
   const kindColor = cat => { const i = plan().categories.findIndex(c => c.id === cat.id); return i < 0 ? cat.color : KIND_PALETTE[i % KIND_PALETTE.length]; };
   const HOURS_PER_DAY = 6;
   const fmt = n => {
@@ -433,8 +433,8 @@ window.TLFlow = function createFlow(api) {
     // done: solid in its kind's colour. In progress: a stronger tint; to do: a light tint, so the kind still reads when zoomed out
     // every card wears its kind's colour at full strength (the tints read as mud); the state is the edge:
     // done solid, in progress a bright ring, to do a dashed edge in a deeper shade, paused greyed
-    const fill = t.status === 'paused' ? mix(col, C.bay, 0.7) : col;
-    const darkInk = lum(fill) > 0.22;
+    const fill = done ? col : C.bay;
+    const darkInk = false;
     const stamp = done && Pets ? `<i class="fs-stamp" style="color:${mix(fill, darkInk ? '#111318' : '#FFFFFF', 0.34)}">${Pets.stamp(petSet())}</i>` : '';
     let meta;
     if (m.sizeFrom === 'actual') meta = `<b class="pa">+${fmt(m.added)}</b> <b class="pd">−${fmt(m.removed)}</b> lines`;
@@ -447,7 +447,7 @@ window.TLFlow = function createFlow(api) {
     const planning = S.auto && S.auto.running && S.auto.current.includes(t.id);
     return `<button class="fl-shape st-${t.status}${m.sizeFrom === 'guess' ? ' guess' : ''}${darkInk ? ' dark' : ''}${small ? ' sm' : ''}${tall ? ' tall' : ''}${ord === 1 ? ' next' : ''}${planning ? ' planning' : ''}${S.ui.flowSel === t.id ? ' sel' : ''}${s.folded ? ' folded' : ''}"
       data-id="${esc(t.id)}" title="${esc(title)}" aria-label="${esc(title)}"
-      style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--c:${col};--edge:${mix(col, '#000000', 0.38)};--fill:${fill};--ink:${darkInk ? '#111318' : '#ECEAE3'};border-radius:${Math.round(s.h * 0.28)}px">
+      style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--c:${col};--edge:${col};--fill:${fill};--ink:#FFFFFF;border-radius:${Math.round(s.h * 0.28)}px">
       <span class="fs-top">${I.status(t.status)}${I.svg(I.kind(catOf(t)), 'fs-kind')}<span class="fs-id">${esc(t.id)}</span>${ord ? `<span class="fs-ord">${ord === 1 ? 'NEXT' : `#${ord}`}</span>` : ''}</span>
       <span class="fs-name">${esc(t.name)}</span>
       ${small ? '' : `<span class="fs-meta">${meta}${time ? ` · ${time}` : ''} · ${esc(dueLabel(t))}</span>`}
@@ -500,10 +500,11 @@ window.TLFlow = function createFlow(api) {
       <svg class="fl-svg" width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}" aria-hidden="true">
         <defs>
           <marker id="fl-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#6E7178"/></marker>
+          <marker id="fl-dot" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5"><circle cx="5" cy="5" r="4" fill="${C.fg}"/></marker>
           <marker id="fl-arr-lit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#EBECEF"/></marker>
           <marker id="fl-arr-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#F26464"/></marker>
         </defs>
-        ${g.spine.map(l => path(`fl-spine${l.wrap ? ' wrap' : ''}`, l)).join('')}
+        ${g.spine.map((l, k) => { const a = g.seq[k]; const ahead = a && ((a.kind === 'day' && a.d >= today) || (a.kind === 'rel' && (a.day == null || a.day >= today))); return path(`fl-spine${l.wrap ? ' wrap' : ''}${ahead ? ' ahead' : ''}`, l); }).join('')}
         ${g.spokes.map(l => path(`fl-spoke${l.out ? ' out' : ''}`, l)).join('')}
         ${g.chains.map(l => path(`fl-chain${l.bad ? ' bad' : ''}`, l)).join('')}
         ${g.feeds.map(l => path('fl-feed', l)).join('')}

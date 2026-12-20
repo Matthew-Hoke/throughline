@@ -293,8 +293,8 @@ dialog .dh { display: flex; justify-content: space-between; align-items: center;
 .fl-band .bc { font: 12px var(--ui); color: var(--muted); }
 .fl-shape { position: absolute; z-index: 1; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 8px 16px; text-align: left;
   background: var(--fill); color: var(--ink); border: 1.5px solid var(--c); cursor: grab; overflow: hidden; touch-action: none; }
-.fl-shape.st-active { border: 2px solid var(--fg); }
-.fl-shape.st-paused { border: 1.5px dashed var(--muted); }
+.fl-shape.st-active { border: 2px solid var(--c); }
+.fl-shape.st-paused { border: 1.5px dashed var(--muted); color: var(--muted); }
 .fl-shape.guess { border-style: dashed; }
 .fl-shape:hover { box-shadow: 0 0 0 2px var(--accent); }
 .fl-shape.sel { box-shadow: 0 0 0 3px var(--accent); }
@@ -327,10 +327,11 @@ body.in-flow { overflow: hidden; }
 .fl-viewport:active { cursor: grabbing; }
 .fl-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .fl-stage .fl-svg { position: absolute; left: 0; top: 0; overflow: visible; }
-.fl-spine { fill: none; stroke: #606369; stroke-width: 2.5; marker-end: url(#fl-arr); }
-.fl-spine.wrap { stroke-dasharray: 10 8; }
-.fl-spoke { fill: none; stroke: #4E5157; stroke-width: 1.6; }
-.fl-spoke.out { marker-end: url(#fl-arr); }
+.fl-spine { fill: none; stroke: var(--fg); stroke-width: 1.5; }
+.fl-spine.ahead { stroke-dasharray: 2 7; stroke-linecap: round; }
+.fl-spine.wrap { stroke-dasharray: 2 7; stroke-linecap: round; }
+.fl-spoke { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+.fl-spoke.out { marker-end: url(#fl-dot); }
 .fl-chain, .fl-feed { fill: none; stroke: #EBECEF; stroke-width: 2; display: none; marker-end: url(#fl-arr-lit); }
 .fl-chain.bad { stroke: #F26464; stroke-dasharray: 6 4; marker-end: url(#fl-arr-bad); display: inline; }
 .fl-svg.dimmed .fl-spoke, .fl-svg.dimmed .fl-spine { stroke: #2B2D33; }
@@ -361,10 +362,10 @@ body.in-flow { overflow: hidden; }
 .fl-stage .fl-shape { z-index: 3; }
 .fl-stage .fl-shape.dragging { z-index: 6; }
 /* the further out, the less text: keep the circles readable */
-.lod-mid .fl-shape .fs-meta, .lod-mid .fl-shape .fs-due, .lod-mid .fl-day .dm, .lod-mid .fl-rel .rw { visibility: hidden; }
-.lod-far .fl-shape:not(.st-done) { border-width: 3px; }
+.lod-mid .fl-day .dm { visibility: hidden; }
+.lod-far .fl-shape { border-width: 2.5px; }
 .lod-mid .fl-shape:not(.st-done) { border-width: 2.5px; }
-.lod-far .fl-shape > span, .lod-far .fl-day .dn, .lod-far .fl-day .dm, .lod-far .fl-day .ds, .lod-far .fl-rel .rw, .lod-far .fl-rel .rn, .lod-far .fl-rel .rk { visibility: hidden; }
+.lod-far .fl-day .dm, .lod-far .fl-rel .rw { visibility: hidden; }
 .lod-far .fl-day .dl { font-size: min(calc(15px / var(--s)), calc(var(--d) * 0.3)); }
 .lod-far .fl-rel .rl { font-size: min(calc(13px / var(--s)), calc(var(--d) * 0.16)); }
 .lod-far .fl-day.today .dt { font-size: min(calc(11px / var(--s)), calc(var(--d) * 0.12)); }
@@ -715,7 +716,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
 /* Flow task shapes: status, kind of work, order of work */
 .fl-shape { transition: transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s; }
 .fl-shape:hover { transform: translateY(-2px); }
-.fl-shape.st-todo { border: 1.5px dashed var(--edge); }
+.fl-shape.st-todo { border: 1.5px dashed var(--c); color: var(--fg); }
 .fl-shape.st-active { background-image: none; }
 .fs-top { display: flex; align-items: center; gap: 5px; min-width: 0; font: 600 11px var(--ui); letter-spacing: .04em; }
 .fs-top .ic { width: 14px; height: 14px; }
@@ -751,7 +752,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .fl-shape:focus-visible, .scard:focus-visible, .rl-task:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent); }
 /* unfinished tasks: a quiet edge, the kind's colour on the left only */
-.fl-shape.st-done { border: 1.5px solid var(--edge); }
+.fl-shape.st-done { border: 1.5px solid var(--c); }
 .fl-shape.sel { box-shadow: 0 0 0 2px #EBECEF; }
 .fl-shape.planning { box-shadow: 0 0 0 3px var(--accent); animation: st-plan 1.4s ease-in-out infinite; }
 @keyframes st-plan { 50% { box-shadow: 0 0 0 6px var(--accent); } }
