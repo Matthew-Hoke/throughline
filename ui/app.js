@@ -1105,7 +1105,7 @@
         case 'auto-stop': await call('auto.stop'); toast('Stopped. The steps written so far stay.'); await checkAuto(); break;
         case 'import-tracker': { const r = await call('host.importTracker'); if (r) { toast(`Imported ${r.tasks} tasks and ${r.changes} change notes`); await load(); } break; }
         case 'goto-task': gotoTask(id); break;
-        case 'list-open': { if (e.target.closest('[data-act="terminal"]')) break; if (flow && flow.steps) flow.steps.open(id, b); break; } // opens over the list; closing lands back on it
+        case 'list-open': { if (e.target.closest('[data-act="terminal"]')) break; if (flow && flow.steps) flow.steps.open(id, a); break; } // opens over the list; closing lands back on it
         case 'terminal': {
           const t = id ? S.st.plan.tasks.find(x => x.id === id) : null;
           await call('host.terminal', { brief: t ? briefOf(t) : '' });
