@@ -1005,3 +1005,14 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 .fl-shape:active { transform: scale(.985); }
 .fl-shape { transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s, background-color .18s; }
 @media (prefers-reduced-motion: reduce) { .btn, .nav a, .nx-i, .fl-day, .fl-rel, .fl-shape, .fl-seg button { transition: none; } }
+
+/* pipeline reader: the open row is readable, the folded rows are a strip; pieces slide between the two */
+.fl-viewport.pipe .fl-shape, .fl-viewport.pipe .fl-day, .fl-viewport.pipe .fl-rel { transition: left .32s cubic-bezier(.2,.8,.2,1), top .32s cubic-bezier(.2,.8,.2,1), width .32s cubic-bezier(.2,.8,.2,1), height .32s cubic-bezier(.2,.8,.2,1), opacity .25s, transform .14s; }
+.fl-viewport.pipe .fl-shape.folded { padding: 0 8px; opacity: .72; border-width: 2px; background: color-mix(in srgb, var(--c) 45%, var(--bay)) !important; }
+.fl-viewport.pipe .fl-shape.folded > span { visibility: hidden; }
+.fl-viewport.pipe .fl-shape.folded .fs-stamp { display: none; }
+.fl-viewport.pipe .fl-day.folded .dn, .fl-viewport.pipe .fl-day.folded .ds, .fl-viewport.pipe .fl-day.folded .dt, .fl-viewport.pipe .fl-rel.folded .rk, .fl-viewport.pipe .fl-rel.folded .rn { display: none; }
+.fl-viewport.pipe .fl-day.folded .dl { font-size: calc(var(--d) * 0.34); }
+.fl-viewport.pipe .fl-rel.folded .rl { font-size: 9px; }
+.fl-viewport.pipe .fl-day.folded, .fl-viewport.pipe .fl-rel.folded { opacity: .8; }
+.fl-viewport.pipe .fl-shape.folded:hover { opacity: 1; }

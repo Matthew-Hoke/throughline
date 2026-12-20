@@ -177,6 +177,9 @@ window.TLFlow = function createFlow(api) {
 
   let geo = null;
   const cam = { s: 1, tx: 0, ty: 0, root: null, auto: true, fitS: 1, focus: null };
+  // pipeline reader: which circle's row is open (full size); the others fold to a strip
+  let focusRow = null;
+  const FOLD = 0.34;
   let tween = null;
   let drag = null;
   let justDragged = false;
@@ -237,7 +240,7 @@ window.TLFlow = function createFlow(api) {
 
     // pipeline: milestones run down the left, the kinds of work are the columns (plan.layout, picked by hand;
     // the project's own stages take over once tasks know where they live, MODEL-1)
-    if (p.layout === 'pipeline') return layoutPipeline(p, M, { shapes, dayCells, rels, seq, GAP, PAD, stackH, sortTs });
+    if (p.layout === 'pipeline') return layoutPipeline(p, M, { shapes, dayCells, rels, seq, GAP, PAD, stackH, sortTs, focusRow });
 
     // wrap into the number of rows whose overall shape best matches the screen
     const rowWidth = line => line.reduce((n, c) => n + c.w, 0) + CELL_GAP * (line.length - 1);
@@ -347,13 +350,17 @@ window.TLFlow = function createFlow(api) {
   // The pipeline layout. Same pieces (circles, cards, spokes, spine) turned on their side: one row per
   // circle going down, one column per kind of work going across; a card sits in its kind's column on
   // its circle's row and fans off the circle on a curve.
-  function layoutPipeline(p, M, { shapes, dayCells, rels, seq, GAP, PAD, stackH, sortTs }) {
-    const COL_GAP = 28, ROW_GAP = 44, SIDE = 56, HEAD = 44;
+  function layoutPipeline(p, M, { shapes, dayCells, rels, seq, GAP, PAD, stackH, sortTs, focusRow }) {
+    const COL_GAP = 28, ROW_GAP = 28, SIDE = 56, HEAD = 44;
+    // the open row keeps full-size cards and circle; folded rows shrink to a strip the eye can skim
+    const open = focusRow == null ? null : clamp(focusRow, 0, seq.length - 1);
+    const sc = i => (open == null || i === open ? 1 : FOLD);
     const cats = p.categories.filter(c => p.tasks.some(t => t.cat === c.id));
-    for (const s of Object.values(shapes)) { s.w = Math.min(s.w, 236); }
+    for (const s of Object.values(shapes)) { s.w = Math.min(s.w, 236); s.fw = s.w; s.fh = s.h; }
     const colW = {};
-    for (const c of cats) colW[c.id] = Math.max(170, ...p.tasks.filter(t => t.cat === c.id).map(t => shapes[t.id].w));
-    const maxR = Math.max(...seq.map(c => c.r));
+    for (const c of cats) colW[c.id] = Math.max(170, ...p.tasks.filter(t => t.cat === c.id).map(t => shapes[t.id].fw));
+    for (const c of seq) c.fr = c.r;
+    const maxR = Math.max(...seq.map(c => c.fr));
     const cx = PAD + maxR;
     const colX = {};
     let x = cx + maxR + SIDE;
@@ -362,19 +369,24 @@ window.TLFlow = function createFlow(api) {
     const rows = [];
     let y = PAD + HEAD;
     for (const c of seq) {
+      const k = sc(rows.length);
+      c.r = Math.round(c.fr * (k === 1 ? 1 : 0.5));
+      c.folded = k !== 1;
       const byCol = {};
-      if (c.kind === 'day') for (const t of sortTs([...c.ts])) (byCol[t.cat] = byCol[t.cat] || []).push(t);
-      const rowH = Math.max(2 * c.r, ...Object.values(byCol).map(stackH));
+      if (c.kind === 'day') for (const t of sortTs([...c.ts])) { const s = shapes[t.id]; s.w = Math.round(s.fw * k); s.h = Math.round(s.fh * k); s.folded = k !== 1; (byCol[t.cat] = byCol[t.cat] || []).push(t); }
+      const gap = k === 1 ? GAP : 4;
+      const stack = list => list.reduce((n, t) => n + shapes[t.id].h, 0) + gap * Math.max(0, list.length - 1);
+      const rowH = Math.max(2 * c.r, ...Object.values(byCol).map(stack));
       const mid = y + rowH / 2;
       c.cx = cx; c.cy = mid; c.row = rows.length; c.top = y; c.x = cx - c.r;
       if (c.kind === 'day') {
         for (const [cat, list] of Object.entries(byCol)) {
-          let yy = mid - stackH(list) / 2;
-          for (const t of list) { const s = shapes[t.id]; s.x = Math.round(colX[cat]); s.y = Math.round(yy); s.cell = c; s.side = 'right'; yy += s.h + GAP; }
+          let yy = mid - stack(list) / 2;
+          for (const t of list) { const s = shapes[t.id]; s.x = Math.round(colX[cat]); s.y = Math.round(yy); s.cell = c; s.side = 'right'; yy += s.h + gap; }
         }
       }
-      rows.push({ top: y, mid, h: rowH });
-      y += rowH + ROW_GAP;
+      rows.push({ top: y, mid, h: rowH, open: k === 1 });
+      y += rowH + (k === 1 ? ROW_GAP + 12 : ROW_GAP * 0.5);
     }
     const H = y - ROW_GAP + PAD;
     // spokes: circle to each card's left edge, done cards from the lower half of the ring
@@ -396,7 +408,7 @@ window.TLFlow = function createFlow(api) {
       spine.push({ d: `M${a.cx},${a.cy + a.r} C${a.cx},${a.cy + a.r + 30} ${b.cx},${b.cy - b.r - 30} ${b.cx},${b.cy - b.r}` });
     }
     const { chains, feeds } = linksOf(p, shapes, rels);
-    return { W, H, seq, dayCells, rels, rows, shapes, spokes, spine, chains, feeds, cols, colsTop: PAD };
+    return { W, H, seq, dayCells, rels, rows, shapes, spokes, spine, chains, feeds, cols, colsTop: PAD, open, pipeline: true };
   }
 
   // ---------------------------------------------------------------- pieces
@@ -419,7 +431,7 @@ window.TLFlow = function createFlow(api) {
     const ord = ORDER[t.id];
     const title = `${t.id} · ${t.name} · ${LABEL[t.status]}${ord ? ` · number ${ord} in the order of work` : ''} · ${m.size.toLocaleString()} lines (${m.sizeFrom}) · ≈ ${fmt(m.tokens)} tokens${m.steps ? ` · ${m.steps.done}/${m.steps.total} steps done` : ''} · click to open it`;
     const planning = S.auto && S.auto.running && S.auto.current.includes(t.id);
-    return `<button class="fl-shape st-${t.status}${m.sizeFrom === 'guess' ? ' guess' : ''}${darkInk ? ' dark' : ''}${small ? ' sm' : ''}${tall ? ' tall' : ''}${ord === 1 ? ' next' : ''}${planning ? ' planning' : ''}${S.ui.flowSel === t.id ? ' sel' : ''}"
+    return `<button class="fl-shape st-${t.status}${m.sizeFrom === 'guess' ? ' guess' : ''}${darkInk ? ' dark' : ''}${small ? ' sm' : ''}${tall ? ' tall' : ''}${ord === 1 ? ' next' : ''}${planning ? ' planning' : ''}${S.ui.flowSel === t.id ? ' sel' : ''}${s.folded ? ' folded' : ''}"
       data-id="${esc(t.id)}" title="${esc(title)}" aria-label="${esc(title)}"
       style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--c:${col};--edge:${col};--fill:${fill};--ink:${darkInk ? '#111318' : '#ECEAE3'};border-radius:${Math.round(s.h * 0.28)}px">
       <span class="fs-top">${I.status(t.status)}${I.svg(I.kind(catOf(t)), 'fs-kind')}<span class="fs-id">${esc(t.id)}</span>${ord ? `<span class="fs-ord">${ord === 1 ? 'NEXT' : `#${ord}`}</span>` : ''}</span>
@@ -443,7 +455,7 @@ window.TLFlow = function createFlow(api) {
     if (c.added || c.removed) bits.push(`<b class="pa">+${fmt(c.added)}</b> <b class="pd">−${fmt(c.removed)}</b>`);
     bits.push(c.hoursLeft ? `≈ ${fmtH(c.hoursLeft)} left` : c.ts.length ? 'all done' : 'no tasks');
     const label = `${hasSteps() ? `${stepShort(c.d)} ${stepName(c.d)}` : `Day ${c.d}`}: ${c.ts.length} tasks, ${c.done} done. Click to zoom in.`;
-    return `<button class="fl-day${isToday ? ' today' : ''}${c.ts.length ? '' : ' empty'}" data-day="${c.d}" aria-label="${esc(label)}" title="${esc(label)}"
+    return `<button class="fl-day${isToday ? ' today' : ''}${c.ts.length ? '' : ' empty'}${c.folded ? ' folded' : ''}" data-day="${c.d}" aria-label="${esc(label)}" title="${esc(label)}"
       style="left:${c.cx - c.r}px;top:${c.cy - c.r}px;width:${2 * c.r}px;height:${2 * c.r}px;--d:${2 * c.r}px">
       ${ring(frac)}
       ${isToday ? '<span class="dt">TODAY</span>' : ''}
@@ -457,7 +469,7 @@ window.TLFlow = function createFlow(api) {
   function relHtml(r) {
     const frac = r.fed.length ? r.done / r.fed.length : 0;
     const label = `Release ${r.m.name}, ${r.m.when}: ${r.done} of ${r.fed.length} tasks done.`;
-    return `<button class="fl-rel${r.m.gate ? ' gate' : ''}${frac === 1 && r.fed.length ? ' ready' : ''}" data-rel="${esc(r.m.id)}" aria-label="${esc(label)}" title="${esc(label)}"
+    return `<button class="fl-rel${r.m.gate ? ' gate' : ''}${frac === 1 && r.fed.length ? ' ready' : ''}${r.folded ? ' folded' : ''}" data-rel="${esc(r.m.id)}" aria-label="${esc(label)}" title="${esc(label)}"
       style="left:${r.cx - r.r}px;top:${r.cy - r.r}px;width:${2 * r.r}px;height:${2 * r.r}px;--d:${2 * r.r}px">
       ${ring(frac, '', C.ok, true)}
       <span class="rk">release</span>
@@ -569,7 +581,7 @@ window.TLFlow = function createFlow(api) {
         <div class="lg-keys lg-pet">${petSet() !== 'off' ? `<span><i class="lg-art">${Pets.art(Pets.kindFor(petSet(), 1))}</i>one for each window · playing = working now · asleep = waiting</span>` : ''}<span><i class="lg-light"></i>light = still to do</span><span><i class="lg-dark">${Pets ? Pets.stamp(petSet()) : ''}</i>dark = finished</span></div>
       </div>
       ${petMenuHtml()}
-      <div class="fl-hud br" aria-label="How to move around"><span>${I.svg('zoom')}<b>Scroll</b> zoom</span><span>${I.svg('move')}<b>Drag</b> move</span><span title="Click a task to open it, a circle to zoom into its day">${I.svg('pointer')}<b>Click</b> open</span><span><kbd>F</kbd> fit all</span>${Pets ? `<button class="fl-petbtn" data-fl="pet-menu" aria-haspopup="true" title="Choose who marks the work, and see which windows are on which task">${petSet() === 'off' ? '<span class="pm-none">—</span>' : Pets.art(Pets.kindFor(petSet(), 1))}<b>${petSet() === 'off' ? 'No marker' : Pets.SETS[petSet()].name}</b>${(plan().workers || []).length ? `<i class="pb-n">${plan().workers.length}</i>` : ''}</button>` : ''}</div>`;
+      <div class="fl-hud br" aria-label="How to move around"><span>${I.svg('zoom')}<b>Scroll</b> ${p.layout === 'pipeline' ? 'next milestone · <b>Ctrl</b> zoom' : 'zoom'}</span><span>${I.svg('move')}<b>Drag</b> move</span><span title="Click a task to open it, a circle to zoom into its day">${I.svg('pointer')}<b>Click</b> open</span><span><kbd>F</kbd> fit all</span>${Pets ? `<button class="fl-petbtn" data-fl="pet-menu" aria-haspopup="true" title="Choose who marks the work, and see which windows are on which task">${petSet() === 'off' ? '<span class="pm-none">—</span>' : Pets.art(Pets.kindFor(petSet(), 1))}<b>${petSet() === 'off' ? 'No marker' : Pets.SETS[petSet()].name}</b>${(plan().workers || []).length ? `<i class="pb-n">${plan().workers.length}</i>` : ''}</button>` : ''}</div>`;
   }
 
   // ---------------------------------------------------------------- camera
@@ -665,14 +677,64 @@ window.TLFlow = function createFlow(api) {
     ORDER = workOrder(p);
     const w = box.clientWidth || window.innerWidth;
     const h = box.clientHeight || window.innerHeight - 50;
+    if (p.layout === 'pipeline') {
+      if (focusRow == null) {
+        const today = clamp(p.today, 1, p.days);
+        const pre = layout(p, M, 1); // once without a focus, to find today's row
+        focusRow = Math.max(0, pre.seq.findIndex(c => c.kind === 'day' && c.d === today));
+      }
+    } else focusRow = null;
     geo = layout(p, M, clamp(w / Math.max(300, h - 160), 0.8, 3));
-    box.innerHTML = `<div class="fl-viewport" tabindex="0" aria-label="Flow of the whole plan. Scroll to zoom, drag to move.">${stageHtml(p, M, geo)}</div>
+    box.innerHTML = `<div class="fl-viewport${geo.pipeline ? ' pipe' : ''}" tabindex="0" aria-label="${geo.pipeline ? 'Pipeline. Scroll to move between milestones, drag to move, Ctrl and scroll to zoom.' : 'Flow of the whole plan. Scroll to zoom, drag to move.'}">${stageHtml(p, M, geo)}</div>
       ${hudHtml(p, M)}`;
     if (S.ui.flowSel && !p.tasks.find(t => t.id === S.ui.flowSel)) S.ui.flowSel = null;
     if (cam.root !== S.st.root) { cam.root = S.st.root; cam.auto = true; }
-    if (!box.hidden) { if (cam.auto) fit(false); else apply(); }
+    if (!box.hidden) { if (geo.pipeline) focusTo(focusRow, false); else if (cam.auto) fit(false); else apply(); }
     if (stepsView) stepsView.refresh();
     watchViewport();
+    settlePets();
+  }
+  // pipeline reader: open row i, folding the others, and bring it to the middle of the screen
+  function focusTo(i, animated = true) {
+    if (!geo || !geo.pipeline) return;
+    const n = geo.seq.length;
+    i = clamp(i, 0, n - 1);
+    const changed = i !== focusRow;
+    focusRow = i;
+    if (changed) {
+      // re-lay out with the new open row and patch the pieces in place, so they slide rather than jump
+      const p = plan(), M = metrics();
+      geo = layout(p, M, 1);
+      patchGeo(geo);
+    }
+    const a = area(); if (!a) return;
+    const row = geo.rows[i];
+    const s = clamp(Math.min(1, (a.w - 40) / geo.W), minScale(), 1.2);
+    cam.auto = true; cam.focus = `row:${i}`;
+    go({ s, tx: (a.w - geo.W * s) / 2, ty: a.top + a.h * 0.42 - row.mid * s }, animated);
+  }
+  function patchGeo(g) {
+    const st = $stage(); if (!st) return;
+    st.style.width = `${g.W}px`; st.style.height = `${g.H}px`;
+    const svg = st.querySelector('.fl-svg'); if (svg) { svg.setAttribute('width', g.W); svg.setAttribute('height', g.H); svg.setAttribute('viewBox', `0 0 ${g.W} ${g.H}`); }
+    const paths = { spine: st.querySelectorAll('.fl-spine'), spoke: st.querySelectorAll('.fl-spoke'), chain: st.querySelectorAll('.fl-chain'), feed: st.querySelectorAll('.fl-feed') };
+    g.spine.forEach((l, k) => paths.spine[k] && paths.spine[k].setAttribute('d', l.d));
+    g.spokes.forEach((l, k) => paths.spoke[k] && paths.spoke[k].setAttribute('d', l.d));
+    g.chains.forEach((l, k) => paths.chain[k] && paths.chain[k].setAttribute('d', l.d));
+    g.feeds.forEach((l, k) => paths.feed[k] && paths.feed[k].setAttribute('d', l.d));
+    for (const c of g.seq) {
+      const el = st.querySelector(c.kind === 'day' ? `.fl-day[data-day="${c.d}"]` : `.fl-rel[data-rel="${CSS.escape(c.m.id)}"]`);
+      if (!el) continue;
+      Object.assign(el.style, { left: `${c.cx - c.r}px`, top: `${c.cy - c.r}px`, width: `${2 * c.r}px`, height: `${2 * c.r}px` });
+      el.style.setProperty('--d', `${2 * c.r}px`);
+      el.classList.toggle('folded', !!c.folded);
+    }
+    for (const s of Object.values(g.shapes)) {
+      const el = st.querySelector(`.fl-shape[data-id="${CSS.escape(s.t.id)}"]`);
+      if (!el) continue;
+      Object.assign(el.style, { left: `${s.x}px`, top: `${s.y}px`, width: `${s.w}px`, height: `${s.h}px`, borderRadius: `${Math.round(s.h * 0.28)}px` });
+      el.classList.toggle('folded', !!s.folded);
+    }
     settlePets();
   }
   // fit as soon as the viewport has a size (it has none while hidden), and
@@ -694,6 +756,11 @@ window.TLFlow = function createFlow(api) {
   }
 
   // a task opens over the whole window (ui/steps.js), its related tasks down the left
+  function selectRow(id) {
+    if (!geo || !geo.pipeline) return false;
+    const s = geo.shapes[id]; if (!s || !s.cell) return false;
+    focusTo(s.cell.row); return true;
+  }
   function select(id) {
     S.ui.flowSel = id || null;
     const box = $v();
@@ -734,11 +801,17 @@ window.TLFlow = function createFlow(api) {
   });
 
   // ---------------------------------------------------------------- wheel zoom, drag to pan, drag to move a task
+  let wheelAcc = 0, wheelAt = 0;
   document.addEventListener('wheel', e => {
     const vp = e.target.closest && e.target.closest('#flow-view .fl-viewport');
     if (!vp) return;
     e.preventDefault();
     const r = vp.getBoundingClientRect();
+    if (geo && geo.pipeline && !e.ctrlKey && !e.shiftKey) {
+      wheelAcc += e.deltaY;
+      if (Math.abs(wheelAcc) >= 60 && performance.now() - wheelAt > 260) { focusTo(focusRow + (wheelAcc > 0 ? 1 : -1)); wheelAt = performance.now(); wheelAcc = 0; }
+      return;
+    }
     if (e.shiftKey && !e.ctrlKey) { cam.tx -= e.deltaY || e.deltaX; cam.auto = false; apply(); return; }
     smoothZoomAt(e.clientX - r.left, e.clientY - r.top, (zg ? zg.s : cam.s) * Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016)));
   }, { passive: false });
@@ -804,11 +877,13 @@ window.TLFlow = function createFlow(api) {
     const dayEl = e.target.closest('#flow-view .fl-day');
     if (dayEl) {
       const c = geo.dayCells.find(x => x.d === +dayEl.dataset.day);
+      if (geo.pipeline) { focusTo(c.row); return; }
       if (cam.focus === `day:${c.d}`) fit(true);
       else zoomToBox(c.x - 20, c.top - 30, c.w + 40, c.h + 60, `day:${c.d}`);
       return;
     }
     const relEl = e.target.closest('#flow-view .fl-rel');
+    if (relEl && geo.pipeline) { const r = geo.rels.find(x => x.m.id === relEl.dataset.rel); if (r) focusTo(r.row); return; }
     if (relEl) {
       const r = geo.rels.find(x => x.m.id === relEl.dataset.rel);
       const boxes = [{ x: r.cx - r.r, y: r.cy - r.r, w: 2 * r.r, h: 2 * r.r }, ...r.fed.map(t => geo.shapes[t.id])];
@@ -821,11 +896,11 @@ window.TLFlow = function createFlow(api) {
     if (!b || b.closest('dialog')) return;
     try {
       switch (b.dataset.fl) {
-        case 'fit': fit(true); break;
+        case 'fit': if (geo && geo.pipeline) focusTo(focusRow); else fit(true); break;
         case 'side': S.ui.sideHidden = !S.ui.sideHidden; saveUi(); render(); break;
-        case 'layout': await call('status.update', { layout: b.dataset.layout }); await reload(); fit(true); break;
+        case 'layout': focusRow = null; await call('status.update', { layout: b.dataset.layout }); await reload(); if (!(geo && geo.pipeline)) fit(true); break;
         case 'zoom': zoomStep(+b.dataset.z); break;
-        case 'select': select(b.dataset.id); break;
+        case 'select': selectRow(b.dataset.id); select(b.dataset.id); break;
         case 'pet-menu': { petMenuOpen = !petMenuOpen; const m = $v().querySelector('.fl-hud.pm'); if (m) m.hidden = !petMenuOpen; break; }
         case 'pet': S.ui.pet = b.dataset.pet; saveUi(); render(); break;
         case 'worker-join': {
@@ -870,7 +945,8 @@ window.TLFlow = function createFlow(api) {
     }
     if (e.key === 'Escape' && S.ui.flowSel) { select(null); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'f' || e.key === 'F' || e.key === '0') { e.preventDefault(); fit(true); }
+    if (geo && geo.pipeline && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'j' || e.key === 'k')) { e.preventDefault(); focusTo(focusRow + (e.key === 'ArrowDown' || e.key === 'j' ? 1 : -1)); return; }
+    if (e.key === 'f' || e.key === 'F' || e.key === '0') { e.preventDefault(); if (geo && geo.pipeline) focusTo(focusRow); else fit(true); }
     else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomStep(1); }
     else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomStep(-1); }
   });
