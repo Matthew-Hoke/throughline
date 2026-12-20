@@ -74,6 +74,10 @@ function normalize(p) {
     days: Math.max(1, int(p.days, 14)),
     // optional named steps (e.g. stages L0..L6) instead of plain numbered days
     unit: str(p.unit, 'Day').trim() || 'Day',
+    // how the Flow draws: milestones across with cards fanning off (flow), or milestones down the
+    // left with the project's stages as columns (pipeline). Picked by hand for now; detection may
+    // propose it later but never sets it.
+    layout: ['flow', 'pipeline'].includes(p.layout) ? p.layout : 'flow',
     steps: (Array.isArray(p.steps) ? p.steps : []).map(s => ({ short: str(s && s.short).trim(), name: str(s && s.name).trim() })).filter(s => s.short),
     today: Math.max(1, int(p.today, 1)),
     dayState: DAY_STATES.includes(p.dayState) ? p.dayState : 'active',
