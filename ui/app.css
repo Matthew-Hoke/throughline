@@ -33,12 +33,12 @@ color-scheme: dark;
 }
 /* light: the same tokens on paper; cobalt and moss at the darker value that reads on white */
 :root[data-theme=light] {
-  --bg: #F4F2EC; --bay: #FFFFFF; --bay-hi: #ECEAE3; --line: #D9D6CC; --line-hi: #B9B5A9;
+  --bg: #EFEAD9; --bay: #FAF5E4; --bay-hi: #EDE6CF; --line: #DDD4BC; --line-hi: #BDB396;
   --fg: #1B1D22; --muted: #5F5D57; --faint: #8A887F;
   --accent: #3650D4; --accent-text: #3650D4; --accent-ink: #FFFFFF; --accent-soft: #DDE3FB; --warn: #A95F00; --ok: #3F6B2A; --ok-soft: #DCE8D0; --bad: #C23A3A;
   --add-bg: #E3F4E6; --add-fg: #14532D; --add-no: #C9E6CF;
   --del-bg: #FBE4E4; --del-fg: #7A1F1F; --del-no: #F2C6C6;
-  --rail: #E7E4DB; --paper: #FFFFFF;
+  --rail: #E6DFC9; --paper: #FAF5E4;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -1140,7 +1140,7 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 :root[data-theme=light] .sc-hold { color: var(--fg); }
 :root[data-theme=light] .cv-chip.on { color: var(--bg); background: var(--fg); border-color: var(--fg); }
 :root[data-theme=light] .cv-rows tr.d td { color: var(--del-fg); background: var(--del-bg); }
-:root[data-theme=light] .cv-rows tr.hl td { color: #6B5A00; background: #FFF6C2; }
+:root[data-theme=light] .cv-rows tr.hl td { color: #6B5A00; background: #F3E9B8; }
 :root[data-theme=light] .make-plan h3, :root[data-theme=light] .fl-chip.auto.on, :root[data-theme=light] .fl-chip.auto.on b,
 :root[data-theme=light] .chipx.is-warn, :root[data-theme=light] .fl-col.today, :root[data-theme=light] .sti-paused,
 :root[data-theme=light] .sw-res.is-miss b, :root[data-theme=light] .ov-dw.is-miss .ic, :root[data-theme=light] .ov-dw.is-miss b,
@@ -1196,3 +1196,5 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 :root[data-theme=light] .cv-rows tr.hl td { color: #6B5A00; }
 :root[data-theme=light] .fl-hud { color: var(--muted); }
 :root[data-theme=light] .fl-hud b { color: var(--fg); }
+:root[data-theme=light] .fl-hud.now, :root[data-theme=light] .fl-hud.now * { color: #FFFFFF; }
+:root[data-theme=light] .fl-hud.now .btn.now-b { color: var(--accent-text); }
