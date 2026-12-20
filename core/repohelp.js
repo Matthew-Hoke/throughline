@@ -49,7 +49,7 @@ function installed(root, helpers) {
 function safeName(full) { return String(full).split('/').pop().replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 60); }
 
 function install(root, full, kind) {
-  if (!/^[\w.-]+\/[\w.-]+$/.test(full)) return Promise.reject(new Error('That is not a GitHub repo name.'));
+  if (!/^[\w-][\w.-]*\/[\w-][\w.-]*$/.test(full) || full.includes('..')) return Promise.reject(new Error('That is not a GitHub repo name.'));
   const base = path.join(root, kind === 'skills' ? SKILLS : REPOS);
   const dir = path.join(base, safeName(full));
   if (fs.existsSync(dir)) return Promise.resolve({ dir: path.relative(root, dir), already: true });
