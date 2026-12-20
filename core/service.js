@@ -116,9 +116,12 @@ function createService({ root, settings = () => ({}) }) {
   }
   function autoState() {
     const st = job ? job.st : readAuto();
-    if (!st) return { running: false, queue: [], current: [], done: [], failed: [], cost: 0 };
+    if (!st) return { running: false, queue: [], current: [], done: [], failed: [], cost: 0, lastRun: null };
     const live = st.running && (st.pid === process.pid ? !!job : alive(st.pid)) && Date.now() - Date.parse(st.updatedAt) < STALE;
-    return { ...st, running: !!live };
+    // what the last run really cost and took, so the board quotes a measured number, never a guess
+    const done = Array.isArray(st.done) ? st.done : [];
+    const lastRun = done.length ? { tasks: done.length, steps: done.reduce((n, d) => n + (d.steps || 0), 0), cost: Math.round(done.reduce((n, d) => n + (d.cost || 0), 0) * 100) / 100, ms: done.reduce((n, d) => n + (d.ms || 0), 0), at: st.updatedAt || null } : null;
+    return { ...st, running: !!live, lastRun };
   }
   const unplanned = plan => plan.tasks.filter(t => t.status !== 'done' && !(t.subtasks && t.subtasks.length));
   // Steps are written just in time: only for tasks that start by tomorrow. A prompt written days ahead
@@ -162,8 +165,9 @@ function createService({ root, settings = () => ({}) }) {
         st.current = [id];
         save();
         try {
+          const t0 = Date.now();
           const r = await methods['claude.breakdown']({ taskId: id, goal: t.stepsGoal || '' });
-          st.done.push({ id, steps: r.ids.length, cost: r.cost || 0 });
+          st.done.push({ id, steps: r.ids.length, cost: r.cost || 0, ms: Date.now() - t0, at: new Date().toISOString() });
           st.cost = Math.round((st.cost + (r.cost || 0)) * 100) / 100;
         } catch (e) {
           st.failed.push({ id, error: String(e.message || e).slice(0, 200) });
