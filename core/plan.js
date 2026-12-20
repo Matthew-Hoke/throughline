@@ -13,10 +13,10 @@ const STATUSES = ['todo', 'active', 'paused', 'done'];
 const DAY_STATES = ['active', 'paused', 'done'];
 
 const DEFAULT_CATEGORIES = [
-  { id: 'plan', name: 'Planning & design', color: '#7B61FF', blurb: 'What to build and how it should look' },
-  { id: 'build', name: 'Build', color: '#B6F23D', blurb: 'The code and content that make it work' },
-  { id: 'fix', name: 'Fix & polish', color: '#FF5C7A', blurb: 'Bugs, feel and finish' },
-  { id: 'ship', name: 'Test & release', color: '#E66DFF', blurb: 'Checks, packaging and getting it to people' },
+  { id: 'plan', name: 'Planning & design', color: '#4F6CF0', blurb: 'What to build and how it should look' },
+  { id: 'build', name: 'Build', color: '#6F9452', blurb: 'The code and content that make it work' },
+  { id: 'fix', name: 'Fix & polish', color: '#7D5BC7', blurb: 'Bugs, feel and finish' },
+  { id: 'ship', name: 'Test & release', color: '#C25B8C', blurb: 'Checks, packaging and getting it to people' },
 ];
 
 function planDir(root) { return path.join(root, DIR); }
@@ -74,6 +74,10 @@ function normalize(p) {
     days: Math.max(1, int(p.days, 14)),
     // optional named steps (e.g. stages L0..L6) instead of plain numbered days
     unit: str(p.unit, 'Day').trim() || 'Day',
+    // how the Flow draws: milestones across with cards fanning off (flow), or milestones down the
+    // left with the project's stages as columns (pipeline). Picked by hand for now; detection may
+    // propose it later but never sets it.
+    layout: ['flow', 'pipeline'].includes(p.layout) ? p.layout : 'flow',
     steps: (Array.isArray(p.steps) ? p.steps : []).map(s => ({ short: str(s && s.short).trim(), name: str(s && s.name).trim() })).filter(s => s.short),
     today: Math.max(1, int(p.today, 1)),
     dayState: DAY_STATES.includes(p.dayState) ? p.dayState : 'active',

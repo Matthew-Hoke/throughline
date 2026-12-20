@@ -17,7 +17,19 @@
 window.TLFlow = function createFlow(api) {
   const { S, call, esc, md, trunc, mix, LABEL, MARK, days, stepShort, stepName, hasSteps, toast, fail, reload, saveUi, refill } = api;
 
-  const C = { bg: '#13151A', ok: '#5BD68A', warn: '#F2A33A', track: '#313339' };
+  const C = { bg: '#15181E', bay: '#1E222A', ok: '#6F9452', warn: '#F2A33A', track: '#2C313B', accent: '#4A66E8', fg: '#ECEAE3' };
+  function readTheme() {
+    const cs = getComputedStyle(document.documentElement);
+    const v = (n, d) => (cs.getPropertyValue(n) || '').trim() || d;
+    C.bg = v('--bg', C.bg); C.bay = v('--bay', C.bay); C.ok = v('--ok', C.ok); C.track = v('--line', C.track); C.accent = v('--accent', C.accent); C.fg = v('--fg', C.fg);
+  }
+  // the kinds of work wear the design's palette: two hues at two values, then tints of them. The plan's own
+  // colours stay in the file; this is how the board shows them.
+  // Chae's rules applied: two hues (cobalt, moss), a full run of values from mid to light, nothing muddy; neighbours
+  // alternate hue so two kinds side by side never read as one. Light values take dark ink (the card works that out).
+  // one hue per job, all at the same bright value as the two you picked: cobalt, moss, plum, amber; then a lighter step of each
+  const KIND_PALETTE = ['#4F6CF0', '#6F9452', '#7D5BC7', '#C25B8C', '#7E93F5', '#8FB36F', '#A48BE0', '#D98AB4'];
+  const kindColor = cat => { const i = plan().categories.findIndex(c => c.id === cat.id); return i < 0 ? cat.color : KIND_PALETTE[i % KIND_PALETTE.length]; };
   const HOURS_PER_DAY = 6;
   const fmt = n => {
     n = Math.round(n || 0);
@@ -33,7 +45,7 @@ window.TLFlow = function createFlow(api) {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const plan = () => S.st.plan;
   const metrics = () => S.st.metrics;
-  const catOf = t => plan().categories.find(c => c.id === t.cat) || { name: t.cat, color: '#A9AAAC' };
+  const catOf = t => { const c = plan().categories.find(x => x.id === t.cat); return c ? { ...c, color: kindColor(c) } : { name: t.cat, color: '#A9AAAC' }; };
   const dueLabel = t => (hasSteps() ? days(t) : `Due D${t.end}`);
   const dayName = d => (hasSteps() ? stepShort(d) : `DAY ${d}`);
   const $v = () => document.getElementById('flow-view');
@@ -177,6 +189,9 @@ window.TLFlow = function createFlow(api) {
 
   let geo = null;
   const cam = { s: 1, tx: 0, ty: 0, root: null, auto: true, fitS: 1, focus: null };
+  // pipeline reader: which circle's row is open (full size); the others fold to a strip
+  let focusRow = null;
+  const FOLD = 0.34;
   let tween = null;
   let drag = null;
   let justDragged = false;
@@ -234,6 +249,10 @@ window.TLFlow = function createFlow(api) {
     const seq = [];
     for (const c of dayCells) { seq.push(c); for (const r of rels.filter(x => x.day === c.d)) seq.push(r); }
     for (const r of rels.filter(x => !x.day)) seq.push(r);
+
+    // pipeline: milestones run down the left, the kinds of work are the columns (plan.layout, picked by hand;
+    // the project's own stages take over once tasks know where they live, MODEL-1)
+    if (p.layout === 'pipeline') return layoutPipeline(p, M, { shapes, dayCells, rels, seq, GAP, PAD, stackH, sortTs, focusRow });
 
     // wrap into the number of rows whose overall shape best matches the screen
     const rowWidth = line => line.reduce((n, c) => n + c.w, 0) + CELL_GAP * (line.length - 1);
@@ -308,8 +327,13 @@ window.TLFlow = function createFlow(api) {
         spine.push({ wrap: true, d: `M${a.cx},${a.cy + a.r} C${a.cx},${a.cy + a.r + 170} ${b.cx},${b.cy - b.r - 170} ${b.cx},${b.cy - b.r}` });
       }
     }
-    // order of the work (shown when a shape is pointed at): each kind's tasks
-    // in turn, or explicit "comes after" links
+    const { chains, feeds } = linksOf(p, shapes, rels);
+    return { W, H, seq, dayCells, rels, rows, shapes, spokes, spine, chains, feeds };
+  }
+
+  // order of the work (shown when a shape is pointed at): each kind's tasks in turn, or explicit
+  // "comes after" links; and what feeds each release (shown when the release is pointed at)
+  function linksOf(p, shapes, rels) {
     const ord = (a, b) => a.start - b.start || a.end - b.end || p.tasks.indexOf(a) - p.tasks.indexOf(b);
     const chains = [];
     const link = (from, to, bad) => {
@@ -332,18 +356,95 @@ window.TLFlow = function createFlow(api) {
         feeds.push({ a: t.id, b: `rel:${r.m.id}`, d: `M${x1},${y1} C${x1},${(y1 + y2) / 2} ${x2},${(y1 + y2) / 2} ${x2},${y2}` });
       }
     }
-    return { W, H, seq, dayCells, rels, rows, shapes, spokes, spine, chains, feeds };
+    return { chains, feeds };
+  }
+
+  // The pipeline layout. Same pieces (circles, cards, spokes, spine) turned on their side: one row per
+  // circle going down, one column per kind of work going across; a card sits in its kind's column on
+  // its circle's row and fans off the circle on a curve.
+  function layoutPipeline(p, M, { shapes, dayCells, rels, seq, GAP, PAD, stackH, sortTs, focusRow }) {
+    const COL_GAP = 28, ROW_GAP = 28, SIDE = 56, HEAD = 44;
+    // the open row keeps full-size cards and circle; folded rows shrink to a strip the eye can skim
+    const open = focusRow == null ? null : clamp(focusRow, 0, seq.length - 1);
+    const sc = i => (open == null || i === open ? 1 : FOLD);
+    const cats = p.categories.filter(c => p.tasks.some(t => t.cat === c.id));
+    for (const s of Object.values(shapes)) { s.w = Math.min(s.w, 236); s.fw = s.w; s.fh = s.h; }
+    const colW = {};
+    for (const c of cats) colW[c.id] = Math.max(170, ...p.tasks.filter(t => t.cat === c.id).map(t => shapes[t.id].fw));
+    for (const c of seq) c.fr = c.r;
+    const maxR = Math.max(...seq.map(c => c.fr));
+    const cx = PAD + maxR;
+    const colX = {};
+    let x = cx + maxR + SIDE;
+    const cols = cats.map(c => { const o = { id: c.id, name: c.name, color: kindColor(c), x, w: colW[c.id] }; colX[c.id] = x; x += colW[c.id] + COL_GAP; return o; });
+    const W = x - COL_GAP + PAD;
+    const rows = [];
+    let y = PAD + HEAD;
+    for (const c of seq) {
+      const k = sc(rows.length);
+      c.r = Math.round(c.fr * (k === 1 ? 1 : 0.5));
+      c.folded = k !== 1;
+      const byCol = {};
+      if (c.kind === 'day') for (const t of sortTs([...c.ts])) { const s = shapes[t.id]; s.w = Math.round(s.fw * k); s.h = Math.round(s.fh * k); s.folded = k !== 1; (byCol[t.cat] = byCol[t.cat] || []).push(t); }
+      const gap = k === 1 ? GAP : 4;
+      const stack = list => list.reduce((n, t) => n + shapes[t.id].h, 0) + gap * Math.max(0, list.length - 1);
+      const rowH = Math.max(2 * c.r, ...Object.values(byCol).map(stack));
+      const mid = y + rowH / 2;
+      c.cx = cx; c.cy = mid; c.row = rows.length; c.top = y; c.x = cx - c.r;
+      if (c.kind === 'day') {
+        for (const [cat, list] of Object.entries(byCol)) {
+          let yy = mid - stack(list) / 2;
+          for (const t of list) { const s = shapes[t.id]; s.x = Math.round(colX[cat]); s.y = Math.round(yy); s.cell = c; s.side = 'right'; yy += s.h + gap; }
+        }
+      }
+      rows.push({ top: y, mid, h: rowH, open: k === 1 });
+      y += rowH + (k === 1 ? ROW_GAP + 12 : ROW_GAP * 0.5);
+    }
+    const H = y - ROW_GAP + PAD;
+    // spokes: circle to each card's left edge, done cards from the lower half of the ring
+    const spokes = [];
+    for (const c of dayCells) {
+      const list = [...c.left, ...c.right];
+      list.forEach((t, i) => {
+        const s = shapes[t.id];
+        const a = -0.7 + (list.length > 1 ? i / (list.length - 1) : 0.5) * 1.4;
+        const px = c.cx + c.r * Math.cos(a), py = c.cy + c.r * Math.sin(a);
+        const x2 = s.x, y2 = s.y + s.h / 2, dx = Math.max(40, (x2 - px) / 2);
+        spokes.push({ a: t.id, b: `day:${c.d}`, d: `M${px},${py} C${px + dx},${py} ${x2 - dx},${y2} ${x2},${y2}`, out: t.status !== 'done' });
+      });
+    }
+    // the spine: straight down the left, circle to circle
+    const spine = [];
+    for (let i = 0; i + 1 < seq.length; i++) {
+      const a = seq[i], b = seq[i + 1];
+      spine.push({ d: `M${a.cx},${a.cy + a.r} C${a.cx},${a.cy + a.r + 30} ${b.cx},${b.cy - b.r - 30} ${b.cx},${b.cy - b.r}` });
+    }
+    const { chains, feeds } = linksOf(p, shapes, rels);
+    return { W, H, seq, dayCells, rels, rows, shapes, spokes, spine, chains, feeds, cols, colsTop: PAD, open, pipeline: true };
   }
 
   // ---------------------------------------------------------------- pieces
+  let LEAD = {};
+  function leadsOf(p) {
+    const out = {};
+    for (const c of p.categories) {
+      const list = p.tasks.filter(t => t.cat === c.id && t.status !== 'done' && t.status !== 'paused').sort((a, b) => (ORDER[a.id] || 1e9) - (ORDER[b.id] || 1e9) || a.start - b.start);
+      const act = list.find(t => t.status === 'active');
+      if (act || list[0]) out[(act || list[0]).id] = true;
+    }
+    return out;
+  }
   function shapeHtml(s, M) {
     const t = s.t, m = M.byTask[t.id];
     const col = catOf(t).color;
     // work still to do is light (the lighter, the further from being started); a finished task goes
     // dark, its kind's colour pulled towards the done green, and carries a big mark
     const done = t.status === 'done';
-    const fill = done ? mix(mix(col, C.ok, 0.4), C.bg, 0.74) : t.status === 'active' ? mix(col, '#FFFFFF', 0.22) : t.status === 'paused' ? mix(col, '#FFFFFF', 0.42) : mix(col, '#FFFFFF', 0.64);
-    const darkInk = lum(fill) > 0.42;
+    // done: solid in its kind's colour. In progress: a stronger tint; to do: a light tint, so the kind still reads when zoomed out
+    // every card wears its kind's colour at full strength (the tints read as mud); the state is the edge:
+    // done solid, in progress a bright ring, to do a dashed edge in a deeper shade, paused greyed
+    const fill = done ? col : C.bay;
+    const darkInk = false;
     const stamp = done && Pets ? `<i class="fs-stamp" style="color:${mix(fill, darkInk ? '#111318' : '#FFFFFF', 0.34)}">${Pets.stamp(petSet())}</i>` : '';
     let meta;
     if (m.sizeFrom === 'actual') meta = `<b class="pa">+${fmt(m.added)}</b> <b class="pd">−${fmt(m.removed)}</b> lines`;
@@ -354,9 +455,10 @@ window.TLFlow = function createFlow(api) {
     const ord = ORDER[t.id];
     const title = `${t.id} · ${t.name} · ${LABEL[t.status]}${ord ? ` · number ${ord} in the order of work` : ''} · ${m.size.toLocaleString()} lines (${m.sizeFrom}) · ≈ ${fmt(m.tokens)} tokens${m.steps ? ` · ${m.steps.done}/${m.steps.total} steps done` : ''} · click to open it`;
     const planning = S.auto && S.auto.running && S.auto.current.includes(t.id);
-    return `<button class="fl-shape st-${t.status}${m.sizeFrom === 'guess' ? ' guess' : ''}${darkInk ? ' dark' : ''}${small ? ' sm' : ''}${tall ? ' tall' : ''}${ord === 1 ? ' next' : ''}${planning ? ' planning' : ''}${S.ui.flowSel === t.id ? ' sel' : ''}"
+    const lead = !!LEAD[t.id];
+    return `<button class="fl-shape st-${t.status}${lead ? ' lead' : ''}${m.sizeFrom === 'guess' ? ' guess' : ''}${darkInk ? ' dark' : ''}${small ? ' sm' : ''}${tall ? ' tall' : ''}${ord === 1 ? ' next' : ''}${planning ? ' planning' : ''}${S.ui.flowSel === t.id ? ' sel' : ''}${s.folded ? ' folded' : ''}"
       data-id="${esc(t.id)}" title="${esc(title)}" aria-label="${esc(title)}"
-      style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--c:${col};--edge:${done ? mix(col, C.bg, 0.5) : mix(col, '#111318', 0.35)};--fill:${fill};--ink:${darkInk ? '#111318' : '#F4F6F8'};border-radius:${Math.round(s.h * 0.28)}px">
+      style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--c:${col};--edge:${col};--fill:${fill};--ink:#FFFFFF;--c2:${mix(col, '#FFFFFF', 0.3)};--c3:${mix(col, '#FFFFFF', 0.5)};--cd:${mix(col, C.bg, 0.32)};border-radius:${Math.round(s.h * 0.28)}px">
       <span class="fs-top">${I.status(t.status)}${I.svg(I.kind(catOf(t)), 'fs-kind')}<span class="fs-id">${esc(t.id)}</span>${ord ? `<span class="fs-ord">${ord === 1 ? 'NEXT' : `#${ord}`}</span>` : ''}</span>
       <span class="fs-name">${esc(t.name)}</span>
       ${small ? '' : `<span class="fs-meta">${meta}${time ? ` · ${time}` : ''} · ${esc(dueLabel(t))}</span>`}
@@ -365,10 +467,10 @@ window.TLFlow = function createFlow(api) {
     </button>`;
   }
 
-  const ring = (frac, extra = '') => {
+  const ring = (frac, extra = '', colour = C.accent, dashed = false) => {
     const circ = 2 * Math.PI * 46;
-    return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="none" stroke="${C.track}" stroke-width="5"/>
-      <circle cx="50" cy="50" r="46" fill="none" stroke="${C.ok}" stroke-width="5" stroke-dasharray="${(frac * circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 50 50)"/>${extra}</svg>`;
+    return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="none" stroke="${C.track}" stroke-width="5"${dashed ? ' stroke-dasharray="5 6"' : ''}/>
+      ${frac > 0 ? `<circle cx="50" cy="50" r="46" fill="none" stroke="${colour}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(frac * circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 50 50)"/>` : ''}${extra}</svg>`;
   };
 
   function dayHtml(c, today) {
@@ -378,13 +480,13 @@ window.TLFlow = function createFlow(api) {
     if (c.added || c.removed) bits.push(`<b class="pa">+${fmt(c.added)}</b> <b class="pd">−${fmt(c.removed)}</b>`);
     bits.push(c.hoursLeft ? `≈ ${fmtH(c.hoursLeft)} left` : c.ts.length ? 'all done' : 'no tasks');
     const label = `${hasSteps() ? `${stepShort(c.d)} ${stepName(c.d)}` : `Day ${c.d}`}: ${c.ts.length} tasks, ${c.done} done. Click to zoom in.`;
-    return `<button class="fl-day${isToday ? ' today' : ''}${c.ts.length ? '' : ' empty'}" data-day="${c.d}" aria-label="${esc(label)}" title="${esc(label)}"
+    return `<button class="fl-day${isToday ? ' today' : ''}${c.ts.length ? '' : ' empty'}${c.folded ? ' folded' : ''}" data-day="${c.d}" aria-label="${esc(label)}" title="${esc(label)}"
       style="left:${c.cx - c.r}px;top:${c.cy - c.r}px;width:${2 * c.r}px;height:${2 * c.r}px;--d:${2 * c.r}px">
       ${ring(frac)}
       ${isToday ? '<span class="dt">TODAY</span>' : ''}
       <span class="dl">${esc(dayName(c.d))}</span>
       ${hasSteps() ? `<span class="ds">${esc(trunc(stepName(c.d), 26))}</span>` : ''}
-      <span class="dn">${c.ts.length} task${c.ts.length === 1 ? '' : 's'} · ${c.done} done</span>
+      <span class="dn">${c.done}/${c.ts.length} done</span>
       <span class="dm">${bits.join(' · ')}</span>
     </button>`;
   }
@@ -392,10 +494,10 @@ window.TLFlow = function createFlow(api) {
   function relHtml(r) {
     const frac = r.fed.length ? r.done / r.fed.length : 0;
     const label = `Release ${r.m.name}, ${r.m.when}: ${r.done} of ${r.fed.length} tasks done.`;
-    return `<button class="fl-rel${r.m.gate ? ' gate' : ''}${frac === 1 && r.fed.length ? ' ready' : ''}" data-rel="${esc(r.m.id)}" aria-label="${esc(label)}" title="${esc(label)}"
+    return `<button class="fl-rel${r.m.gate ? ' gate' : ''}${frac === 1 && r.fed.length ? ' ready' : ''}${r.folded ? ' folded' : ''}" data-rel="${esc(r.m.id)}" aria-label="${esc(label)}" title="${esc(label)}"
       style="left:${r.cx - r.r}px;top:${r.cy - r.r}px;width:${2 * r.r}px;height:${2 * r.r}px;--d:${2 * r.r}px">
-      ${ring(frac, '<circle cx="50" cy="50" r="39" fill="none" stroke="#C8FF4D" stroke-width="1.5"/>')}
-      <span class="rk">RELEASE</span>
+      ${ring(frac, '', C.ok, true)}
+      <span class="rk">release</span>
       <span class="rl">${esc(trunc(r.m.name, 22))}</span>
       <span class="rw">${esc(trunc(r.m.when || '', 24))}</span>
       <span class="rn">${r.done}/${r.fed.length} tasks${r.hoursLeft ? ` · ≈ ${fmtH(r.hoursLeft)} left` : ''}</span>
@@ -409,14 +511,16 @@ window.TLFlow = function createFlow(api) {
       <svg class="fl-svg" width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}" aria-hidden="true">
         <defs>
           <marker id="fl-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#6E7178"/></marker>
+          <marker id="fl-dot" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5"><circle cx="5" cy="5" r="4" fill="${C.fg}"/></marker>
           <marker id="fl-arr-lit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#EBECEF"/></marker>
           <marker id="fl-arr-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#F26464"/></marker>
         </defs>
-        ${g.spine.map(l => path(`fl-spine${l.wrap ? ' wrap' : ''}`, l)).join('')}
+        ${g.spine.map((l, k) => { const a = g.seq[k]; const ahead = a && ((a.kind === 'day' && a.d >= today) || (a.kind === 'rel' && (a.day == null || a.day >= today))); return path(`fl-spine${l.wrap ? ' wrap' : ''}${ahead ? ' ahead' : ''}`, l); }).join('')}
         ${g.spokes.map(l => path(`fl-spoke${l.out ? ' out' : ''}`, l)).join('')}
         ${g.chains.map(l => path(`fl-chain${l.bad ? ' bad' : ''}`, l)).join('')}
         ${g.feeds.map(l => path('fl-feed', l)).join('')}
       </svg>
+      ${g.cols ? g.cols.map(c => `<div class="fl-colhead" style="left:${c.x}px;top:${g.colsTop}px;width:${c.w}px;--c:${c.color}"><b>${esc(c.name)}</b></div>`).join('') : ''}
       ${g.seq.map(c => (c.kind === 'day' ? dayHtml(c, today) : relHtml(c))).join('')}
       ${Object.values(g.shapes).map(s => shapeHtml(s, M)).join('')}
       ${petsHtml(p, g)}
@@ -424,6 +528,29 @@ window.TLFlow = function createFlow(api) {
   }
 
   // steps for every task, written in the background (core/service.js auto.*)
+  // the Now panel: the task being worked on, else the first in the order of work
+  function nowHtml(p, M, next) {
+    const now = p.tasks.find(x => x.status === 'active') || next[0];
+    if (!now) return '';
+    const m = M.byTask[now.id] || {};
+    const steps = m.steps ? `step ${Math.min(m.steps.done + 1, m.steps.total)} of ${m.steps.total}` : 'no steps yet';
+    if (S.ui.sideHidden) return `<button class="fl-hud side-tab" data-fl="side" title="Show Now and Next up"><i></i>Now · ${esc(now.id)} ▸</button>`;
+    return `<div class="fl-hud now" aria-label="Now">
+      <button class="now-x" data-fl="side" title="Hide Now and Next up" aria-label="Hide the side panels">–</button>
+      <span class="now-k">Now · ${esc(now.id)} · ${steps}</span>
+      <b class="now-t">${esc(now.name)}</b>
+      ${now.detail || now.doneWhen ? `<span class="now-d">${esc(trunc(now.doneWhen ? `Done when: ${now.doneWhen}` : now.detail, 140))}</span>` : ''}
+      <button class="btn now-b" data-fl="select" data-id="${esc(now.id)}">${m.steps && m.steps.total ? 'Open the prompt' : 'Open the task'}</button>
+    </div>`;
+  }
+
+  const lastRunHtml = () => {
+    const r = S.auto && S.auto.lastRun;
+    if (!r) return '<span class="fl-last">No run yet</span>';
+    const secs = Math.round((r.ms || 0) / 1000);
+    return `<span class="fl-last" title="Measured from the last run, not an estimate">Last run · ${r.tasks} task${r.tasks === 1 ? '' : 's'}${secs ? ` · ${secs} s` : ''} · $${(r.cost || 0).toFixed(2)}</span>`;
+  };
+
   function autoHtml() {
     const a = S.auto;
     if (!S.st.claude.available || !a) return '';
@@ -431,7 +558,7 @@ window.TLFlow = function createFlow(api) {
       const total = a.total || (a.done.length + a.failed.length + a.queue.length + a.current.length);
       return `<span class="fl-chip auto on" title="Claude is writing steps for every unfinished task without them, one at a time. Each task's steps appear as soon as they are written.">${I.svg('sparkle')}<b>Writing steps ${a.done.length + a.failed.length}/${total}</b>${a.current.length ? ` · now ${esc(a.current.join(', '))}` : ''}<button class="btn ghost sm" data-act="auto-stop">Stop</button></span>`;
     }
-    if (a.left.length) return `<button class="btn claude fl-autobtn" data-act="auto-start" title="Claude writes steps for each unfinished task without them that starts by tomorrow, in the background, one at a time (a few minutes and about $1–2 each). Later tasks get theirs when they come up.">${I.svg('sparkle')} Write steps for ${a.left.length} task${a.left.length === 1 ? '' : 's'} due now</button>`;
+    if (a.left.length) return `<button class="btn primary fl-autobtn" data-act="auto-start" title="Claude writes steps for each unfinished task without them that starts by tomorrow, in the background, one at a time. Later tasks get theirs when they come up.">${I.svg('sparkle')} Write prompts · ${a.left.length} task${a.left.length === 1 ? '' : 's'} due now</button>${lastRunHtml()}`;
     return `<span class="fl-chip auto">${I.svg('done')} every open task has steps</span>`;
   }
   function updateAuto() {
@@ -447,27 +574,32 @@ window.TLFlow = function createFlow(api) {
     const t = M.totals, st = S.st.stats;
     const cl = S.st.claude.available;
     const kinds = p.categories.filter(c => p.tasks.some(x => x.cat === c.id))
-      .map(c => `<span class="lg-k" style="--c:${c.color}"><i>${I.svg(I.kind(c))}</i>${esc(c.name)}</span>`).join('');
+      .map(c => `<span class="lg-k" style="--c:${kindColor(c)}"><i>${I.svg(I.kind(c))}</i>${esc(c.name)}</span>`).join('');
     const next = p.tasks.filter(x => ORDER[x.id]).sort((a, b) => ORDER[a.id] - ORDER[b.id]).slice(0, 5);
     return `
       <div class="fl-hud tl">
-        <div class="fl-ttl"><span class="eyebrow">Flow</span><b>${esc(p.title)}</b></div>
+        <button class="fl-daybig" data-fl="bignum" title="Click to switch between the stage and the hours left">${S.ui.bigNum === 'hours'
+          ? `<b>${esc(fmtH(t.hoursLeft) || '0 h')}</b><small>left · ${Math.ceil((t.hoursLeft / HOURS_PER_DAY) * 10) / 10} days at ${HOURS_PER_DAY} h</small>`
+          : `<b>${hasSteps() ? esc(stepShort(clamp(p.today, 1, p.days))) : clamp(p.today, 1, p.days)}</b><small>of ${p.days} ${hasSteps() ? 'stages' : (p.unit || 'Day').toLowerCase() + 's'} · ${Math.max(0, p.days - clamp(p.today, 1, p.days))} left</small>`}</button>
+        <div class="fl-ttl"><b>${esc(p.title)}</b><span class="eyebrow">${esc(p.tag || 'Flow')}</span></div>
         <div class="fl-chips">
           <span class="fl-chip"><b>${st.done} / ${st.total}</b> done</span>
           <span class="fl-chip">${t.linesDone ? `<b class="pa">+${fmt(t.added)}</b> <b class="pd">−${fmt(t.removed)}</b> lines so far` : `<b>≈ ${fmt(t.doneEst)}</b> lines done (est.)`}</span>
-          <span class="fl-chip"><b>≈ ${fmtH(t.hoursLeft) || '0 h'}</b> left · ${Math.ceil((t.hoursLeft / HOURS_PER_DAY) * 10) / 10} days at ${HOURS_PER_DAY} h</span>
           <span class="fl-auto">${autoHtml()}</span>
           ${cl ? `<button class="btn claude" data-fl="estimate-all"${S.busy.estimate ? ' disabled' : ''}>${S.busy.estimate ? 'Claude is estimating…' : t.unestimated || t.guessed ? 'Estimate with Claude' : 'Re-estimate'}</button>` : ''}
         </div>
       </div>
       <div class="fl-hud tr">
+        <button class="btn ghost" data-act="theme" title="Switch between the dark and the light theme">${S.ui.theme === 'light' ? '☾ Dark' : '☀ Light'}</button>
         <button class="btn" data-fl="fit" title="Fit everything on screen (F)">Fit</button>
         <button class="btn ghost" data-fl="zoom" data-z="-1" aria-label="Zoom out (−)">−</button>
         <span class="fl-pct">100%</span>
         <button class="btn ghost" data-fl="zoom" data-z="1" aria-label="Zoom in (+)">+</button>
-        <button class="btn primary" data-act="new-task">Add a task</button>
+        <span class="fl-seg" role="group" aria-label="Layout"><button class="${p.layout === 'pipeline' ? '' : 'on'}" data-fl="layout" data-layout="flow">Flow</button><button class="${p.layout === 'pipeline' ? 'on' : ''}" data-fl="layout" data-layout="pipeline">Pipeline</button></span>
+        <button class="btn" data-act="new-task">Add a task</button>
       </div>
-      ${next.length ? `<div class="fl-hud nx" aria-label="Next up, in order">
+      ${nowHtml(p, M, next)}
+      ${next.length && !S.ui.sideHidden ? `<div class="fl-hud nx" aria-label="Next up, in order">
         <span class="eyebrow">Next up · in order</span>
         ${next.map(x => `<button class="nx-i" data-fl="select" data-id="${esc(x.id)}" style="--c:${catOf(x).color}" title="${esc(`${x.id} · ${x.name}`)}"><b>${ORDER[x.id]}</b>${I.status(x.status)}${I.svg(I.kind(catOf(x)))}<span>${esc(x.name)}</span></button>`).join('')}
       </div>` : ''}
@@ -478,7 +610,7 @@ window.TLFlow = function createFlow(api) {
         <div class="lg-keys lg-pet">${petSet() !== 'off' ? `<span><i class="lg-art">${Pets.art(Pets.kindFor(petSet(), 1))}</i>one for each window · playing = working now · asleep = waiting</span>` : ''}<span><i class="lg-light"></i>light = still to do</span><span><i class="lg-dark">${Pets ? Pets.stamp(petSet()) : ''}</i>dark = finished</span></div>
       </div>
       ${petMenuHtml()}
-      <div class="fl-hud br" aria-label="How to move around"><span>${I.svg('zoom')}<b>Scroll</b> zoom</span><span>${I.svg('move')}<b>Drag</b> move</span><span title="Click a task to open it, a circle to zoom into its day">${I.svg('pointer')}<b>Click</b> open</span><span><kbd>F</kbd> fit all</span>${Pets ? `<button class="fl-petbtn" data-fl="pet-menu" aria-haspopup="true" title="Choose who marks the work, and see which windows are on which task">${petSet() === 'off' ? '<span class="pm-none">—</span>' : Pets.art(Pets.kindFor(petSet(), 1))}<b>${petSet() === 'off' ? 'No marker' : Pets.SETS[petSet()].name}</b>${(plan().workers || []).length ? `<i class="pb-n">${plan().workers.length}</i>` : ''}</button>` : ''}</div>`;
+      <div class="fl-hud br" aria-label="How to move around"><span>${I.svg('zoom')}<b>Scroll</b> ${p.layout === 'pipeline' ? 'next milestone · <b>Ctrl</b> zoom' : 'zoom'}</span><span>${I.svg('move')}<b>Drag</b> move</span><span title="Click a task to open it, a circle to zoom into its day">${I.svg('pointer')}<b>Click</b> open</span><span><kbd>F</kbd> fit all</span>${Pets ? `<button class="fl-petbtn" data-fl="pet-menu" aria-haspopup="true" title="Choose who marks the work, and see which windows are on which task">${petSet() === 'off' ? '<span class="pm-none">—</span>' : Pets.art(Pets.kindFor(petSet(), 1))}<b>${petSet() === 'off' ? 'No marker' : Pets.SETS[petSet()].name}</b>${(plan().workers || []).length ? `<i class="pb-n">${plan().workers.length}</i>` : ''}</button>` : ''}</div>`;
   }
 
   // ---------------------------------------------------------------- camera
@@ -491,6 +623,16 @@ window.TLFlow = function createFlow(api) {
     box.classList.toggle('lod-mid', cam.s >= 0.3 && cam.s < 0.6);
     const pct = box.querySelector('.fl-pct');
     if (pct) pct.textContent = `${Math.round(cam.s * 100)}%`;
+    if (geo && geo.pipeline) {
+      // past the first row the title panel folds to one line and the column names ride along the top
+      const mini = focusRow > 0;
+      box.classList.toggle('pipe-mini', mini);
+      const strip = box.querySelector('.fl-colstrip');
+      if (strip) {
+        strip.hidden = !mini;
+        strip.querySelectorAll('.fl-colfix').forEach((el, k) => { const c = geo.cols[k]; if (!c) return; el.style.left = `${cam.tx + c.x * cam.s}px`; el.style.width = `${Math.max(60, c.w * cam.s)}px`; });
+      }
+    } else box.classList.remove('pipe-mini');
   }
   function area() {
     const vp = $vp(), box = $v();
@@ -538,6 +680,21 @@ window.TLFlow = function createFlow(api) {
     cam.s = s2; cam.auto = false; cam.focus = null;
     apply();
   }
+  // wheel zoom eases toward where the wheel is heading instead of jumping a notch per tick
+  let zg = null, zraf = null;
+  function smoothZoomAt(mx, my, s2) {
+    zg = { mx, my, s: clamp(s2, minScale(), 2.5) };
+    if (tween) { cancelAnimationFrame(tween); tween = null; }
+    if (zraf) return;
+    const step = () => {
+      if (!zg) { zraf = null; return; }
+      const d = zg.s - cam.s;
+      if (Math.abs(d) < 0.0015) { zoomAt(zg.mx, zg.my, zg.s); zg = null; zraf = null; return; }
+      zoomAt(zg.mx, zg.my, cam.s + d * 0.28);
+      zraf = requestAnimationFrame(step);
+    };
+    zraf = requestAnimationFrame(step);
+  }
   function zoomStep(dir) {
     const a = area();
     if (!a) return;
@@ -555,18 +712,70 @@ window.TLFlow = function createFlow(api) {
   function render() {
     const box = $v();
     if (!box) return;
+    readTheme();
     const p = plan(), M = metrics();
     ORDER = workOrder(p);
+    LEAD = leadsOf(p);
     const w = box.clientWidth || window.innerWidth;
     const h = box.clientHeight || window.innerHeight - 50;
+    if (p.layout === 'pipeline') {
+      if (focusRow == null) {
+        const today = clamp(p.today, 1, p.days);
+        const pre = layout(p, M, 1); // once without a focus, to find today's row
+        focusRow = Math.max(0, pre.seq.findIndex(c => c.kind === 'day' && c.d === today));
+      }
+    } else focusRow = null;
     geo = layout(p, M, clamp(w / Math.max(300, h - 160), 0.8, 3));
-    box.innerHTML = `<div class="fl-viewport" tabindex="0" aria-label="Flow of the whole plan. Scroll to zoom, drag to move.">${stageHtml(p, M, geo)}</div>
-      ${hudHtml(p, M)}`;
+    box.innerHTML = `<div class="fl-viewport${geo.pipeline ? ' pipe' : ''}" tabindex="0" aria-label="${geo.pipeline ? 'Pipeline. Scroll to move between milestones, drag to move, Ctrl and scroll to zoom.' : 'Flow of the whole plan. Scroll to zoom, drag to move.'}">${stageHtml(p, M, geo)}</div>
+      ${hudHtml(p, M)}${geo.pipeline ? `<div class="fl-colstrip" aria-hidden="true">${geo.cols.map(c => `<span class="fl-colfix" data-col="${esc(c.id)}" style="--c:${c.color}">${esc(c.name)}</span>`).join('')}</div>` : ''}`;
     if (S.ui.flowSel && !p.tasks.find(t => t.id === S.ui.flowSel)) S.ui.flowSel = null;
     if (cam.root !== S.st.root) { cam.root = S.st.root; cam.auto = true; }
-    if (!box.hidden) { if (cam.auto) fit(false); else apply(); }
+    if (!box.hidden) { if (geo.pipeline) focusTo(focusRow, false); else if (cam.auto) fit(false); else apply(); }
     if (stepsView) stepsView.refresh();
     watchViewport();
+    settlePets();
+  }
+  // pipeline reader: open row i, folding the others, and bring it to the middle of the screen
+  function focusTo(i, animated = true) {
+    if (!geo || !geo.pipeline) return;
+    const n = geo.seq.length;
+    i = clamp(i, 0, n - 1);
+    const changed = i !== focusRow;
+    focusRow = i;
+    if (changed) {
+      // re-lay out with the new open row and patch the pieces in place, so they slide rather than jump
+      const p = plan(), M = metrics();
+      geo = layout(p, M, 1);
+      patchGeo(geo);
+    }
+    const a = area(); if (!a) return;
+    const row = geo.rows[i];
+    const s = clamp(Math.min(1, (a.w - 40) / geo.W), minScale(), 1.2);
+    cam.auto = true; cam.focus = `row:${i}`;
+    go({ s, tx: (a.w - geo.W * s) / 2, ty: a.top + a.h * 0.42 - row.mid * s }, animated);
+  }
+  function patchGeo(g) {
+    const st = $stage(); if (!st) return;
+    st.style.width = `${g.W}px`; st.style.height = `${g.H}px`;
+    const svg = st.querySelector('.fl-svg'); if (svg) { svg.setAttribute('width', g.W); svg.setAttribute('height', g.H); svg.setAttribute('viewBox', `0 0 ${g.W} ${g.H}`); }
+    const paths = { spine: st.querySelectorAll('.fl-spine'), spoke: st.querySelectorAll('.fl-spoke'), chain: st.querySelectorAll('.fl-chain'), feed: st.querySelectorAll('.fl-feed') };
+    g.spine.forEach((l, k) => paths.spine[k] && paths.spine[k].setAttribute('d', l.d));
+    g.spokes.forEach((l, k) => paths.spoke[k] && paths.spoke[k].setAttribute('d', l.d));
+    g.chains.forEach((l, k) => paths.chain[k] && paths.chain[k].setAttribute('d', l.d));
+    g.feeds.forEach((l, k) => paths.feed[k] && paths.feed[k].setAttribute('d', l.d));
+    for (const c of g.seq) {
+      const el = st.querySelector(c.kind === 'day' ? `.fl-day[data-day="${c.d}"]` : `.fl-rel[data-rel="${CSS.escape(c.m.id)}"]`);
+      if (!el) continue;
+      Object.assign(el.style, { left: `${c.cx - c.r}px`, top: `${c.cy - c.r}px`, width: `${2 * c.r}px`, height: `${2 * c.r}px` });
+      el.style.setProperty('--d', `${2 * c.r}px`);
+      el.classList.toggle('folded', !!c.folded);
+    }
+    for (const s of Object.values(g.shapes)) {
+      const el = st.querySelector(`.fl-shape[data-id="${CSS.escape(s.t.id)}"]`);
+      if (!el) continue;
+      Object.assign(el.style, { left: `${s.x}px`, top: `${s.y}px`, width: `${s.w}px`, height: `${s.h}px`, borderRadius: `${Math.round(s.h * 0.28)}px` });
+      el.classList.toggle('folded', !!s.folded);
+    }
     settlePets();
   }
   // fit as soon as the viewport has a size (it has none while hidden), and
@@ -588,6 +797,11 @@ window.TLFlow = function createFlow(api) {
   }
 
   // a task opens over the whole window (ui/steps.js), its related tasks down the left
+  function selectRow(id) {
+    if (!geo || !geo.pipeline) return false;
+    const s = geo.shapes[id]; if (!s || !s.cell) return false;
+    focusTo(s.cell.row); return true;
+  }
   function select(id) {
     S.ui.flowSel = id || null;
     const box = $v();
@@ -628,13 +842,19 @@ window.TLFlow = function createFlow(api) {
   });
 
   // ---------------------------------------------------------------- wheel zoom, drag to pan, drag to move a task
+  let wheelAcc = 0, wheelAt = 0;
   document.addEventListener('wheel', e => {
     const vp = e.target.closest && e.target.closest('#flow-view .fl-viewport');
     if (!vp) return;
     e.preventDefault();
     const r = vp.getBoundingClientRect();
+    if (geo && geo.pipeline && !e.ctrlKey && !e.shiftKey) {
+      wheelAcc += e.deltaY;
+      if (Math.abs(wheelAcc) >= 60 && performance.now() - wheelAt > 260) { focusTo(focusRow + (wheelAcc > 0 ? 1 : -1)); wheelAt = performance.now(); wheelAcc = 0; }
+      return;
+    }
     if (e.shiftKey && !e.ctrlKey) { cam.tx -= e.deltaY || e.deltaX; cam.auto = false; apply(); return; }
-    zoomAt(e.clientX - r.left, e.clientY - r.top, cam.s * Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016)));
+    smoothZoomAt(e.clientX - r.left, e.clientY - r.top, (zg ? zg.s : cam.s) * Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016)));
   }, { passive: false });
 
   const nearestDay = pt => {
@@ -698,11 +918,13 @@ window.TLFlow = function createFlow(api) {
     const dayEl = e.target.closest('#flow-view .fl-day');
     if (dayEl) {
       const c = geo.dayCells.find(x => x.d === +dayEl.dataset.day);
+      if (geo.pipeline) { focusTo(c.row); return; }
       if (cam.focus === `day:${c.d}`) fit(true);
       else zoomToBox(c.x - 20, c.top - 30, c.w + 40, c.h + 60, `day:${c.d}`);
       return;
     }
     const relEl = e.target.closest('#flow-view .fl-rel');
+    if (relEl && geo.pipeline) { const r = geo.rels.find(x => x.m.id === relEl.dataset.rel); if (r) focusTo(r.row); return; }
     if (relEl) {
       const r = geo.rels.find(x => x.m.id === relEl.dataset.rel);
       const boxes = [{ x: r.cx - r.r, y: r.cy - r.r, w: 2 * r.r, h: 2 * r.r }, ...r.fed.map(t => geo.shapes[t.id])];
@@ -715,9 +937,12 @@ window.TLFlow = function createFlow(api) {
     if (!b || b.closest('dialog')) return;
     try {
       switch (b.dataset.fl) {
-        case 'fit': fit(true); break;
+        case 'fit': if (geo && geo.pipeline) focusTo(focusRow); else fit(true); break;
+        case 'bignum': S.ui.bigNum = S.ui.bigNum === 'hours' ? 'stage' : 'hours'; saveUi(); render(); break;
+        case 'side': S.ui.sideHidden = !S.ui.sideHidden; saveUi(); render(); break;
+        case 'layout': focusRow = null; await call('status.update', { layout: b.dataset.layout }); await reload(); if (!(geo && geo.pipeline)) fit(true); break;
         case 'zoom': zoomStep(+b.dataset.z); break;
-        case 'select': select(b.dataset.id); break;
+        case 'select': selectRow(b.dataset.id); select(b.dataset.id); break;
         case 'pet-menu': { petMenuOpen = !petMenuOpen; const m = $v().querySelector('.fl-hud.pm'); if (m) m.hidden = !petMenuOpen; break; }
         case 'pet': S.ui.pet = b.dataset.pet; saveUi(); render(); break;
         case 'worker-join': {
@@ -762,7 +987,8 @@ window.TLFlow = function createFlow(api) {
     }
     if (e.key === 'Escape' && S.ui.flowSel) { select(null); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'f' || e.key === 'F' || e.key === '0') { e.preventDefault(); fit(true); }
+    if (geo && geo.pipeline && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'j' || e.key === 'k')) { e.preventDefault(); focusTo(focusRow + (e.key === 'ArrowDown' || e.key === 'j' ? 1 : -1)); return; }
+    if (e.key === 'f' || e.key === 'F' || e.key === '0') { e.preventDefault(); if (geo && geo.pipeline) focusTo(focusRow); else fit(true); }
     else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomStep(1); }
     else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomStep(-1); }
   });
@@ -785,5 +1011,5 @@ window.TLFlow = function createFlow(api) {
     if (cam.auto) fit(false);
   });
 
-  return { render, mount, fit, steps: stepsView, updateAuto, updatePets };
+  return { render, mount, fit, steps: stepsView, updateAuto, updatePets, order: () => workOrder(plan()), leads: () => leadsOf(plan()), kindColor, fmt, fmtH };
 };

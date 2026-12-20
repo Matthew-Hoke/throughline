@@ -1,8 +1,12 @@
 'use strict';
-// Draws the Bent T logo (vscode/icon.svg) into the picture files that can't be SVGs:
-//   vscode/icon.png  256 px, the extension's icon in VS Code's Extensions view
-//   app/icon.png     256 px, and app/icon.ico (16 to 256 px), the desktop app's window and taskbar icon
-// Run from the project folder after changing icon.svg:
+// Draws the logos into the picture files that can't be SVGs:
+//   vscode/icon.svg -> vscode/icon.png  256 px, the extension's icon in VS Code's Extensions view
+//                      (since 0.16.2 the Throughline x mtos mark on mtos's black tile: concept D's
+//                      shapes at D's size, the ">" prompt running into the flat top line of a blue T,
+//                      the T standing on mtos's orange cursor line, which curves up into the stem and runs off the edge)
+//   app/icon.svg    -> app/icon.png 256 px, and app/icon.ico (16 to 256 px), the desktop app's window
+//                      and taskbar icon (the Bent T on its lime tile)
+// Run from the project folder after changing either SVG:
 //   node_modules\.bin\electron tools/make-icons.js
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
@@ -51,13 +55,14 @@ function ico(images) {
 }
 
 app.whenReady().then(async () => {
-  const svg = fs.readFileSync(path.join(ROOT, 'vscode', 'icon.svg'));
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
   await win.loadURL('data:text/html,<meta charset="utf-8">');
+  const extension = fs.readFileSync(path.join(ROOT, 'vscode', 'icon.svg'));
+  fs.writeFileSync(path.join(ROOT, 'vscode', 'icon.png'), await draw(win, extension, 256));
+  const svg = fs.readFileSync(path.join(ROOT, 'app', 'icon.svg'));
   const images = [];
   for (const size of ICO_SIZES) images.push({ size, png: await draw(win, svg, size) });
   const big = images.find(i => i.size === 256).png;
-  fs.writeFileSync(path.join(ROOT, 'vscode', 'icon.png'), big);
   fs.writeFileSync(path.join(ROOT, 'app', 'icon.png'), big);
   fs.writeFileSync(path.join(ROOT, 'app', 'icon.ico'), ico(images));
   console.log(`wrote vscode/icon.png, app/icon.png and app/icon.ico (${ICO_SIZES.join(', ')} px)`);

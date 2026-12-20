@@ -15,6 +15,7 @@
 
 window.TLSteps = function createSteps(api) {
   const { S, call, esc, md, trunc, mix, LABEL, MARK, days, toast, fail, reload, dialog, head, val, checked, catOf, fmt } = api;
+  const saveUi = api.saveUi || (() => {});
   const I = window.TLIcons;
 
   const LANG = {
@@ -177,7 +178,7 @@ window.TLSteps = function createSteps(api) {
           ${tool('link', 'Links', 'data-st="links"')}
           ${claude ? tool('sparkle', 'Ask Claude', `data-act="ask-task" data-id="${esc(t.id)}"`) : ''}
         </div>
-        <button class="tv-x" data-st="close" title="Close (Esc)" aria-label="Close the task and go back to Flow">${I.svg('x')}</button>
+        <button class="tv-x" data-st="close" title="Close (Esc)" aria-label="Close the task and go back">${I.svg('x')}</button>
       </div>
     </header>`;
   }
@@ -382,6 +383,8 @@ window.TLSteps = function createSteps(api) {
         ${est.by && est.note ? `<p class="ov-note">${I.svg('sparkle')}<span>${esc(est.by)}: ${esc(est.note)}</span></p>` : ''}
       </div>
       ${nextHtml(t)}
+      ${runHtml(t)}
+      ${helpHtml(t)}
       <form class="ov-est" data-form="fl-estimate" data-id="${esc(t.id)}">
         <span>Estimate</span>
         <label><input type="number" name="lines" min="0" step="10" value="${est.lines ?? ''}" placeholder="—" aria-label="Estimated lines"> lines</label>
@@ -390,6 +393,62 @@ window.TLSteps = function createSteps(api) {
       </form>
     </div>`;
   }
+  // the prompt into a terminal: Claude Code in the project with the brief in the clipboard, or the task as
+  // MTOS sub-agent drafts and the MTOS window
+  function runHtml(t) {
+    if (t.status === 'done') return '';
+    return `<div class="ov-run">
+      <button class="btn primary sm" data-st="to-terminal" title="Open a terminal in the project with Claude Code started and this task's brief in the clipboard">${I.svg('terminal')} Insert prompt into terminal</button>
+      <button class="btn sm mtos" data-st="to-mtos" title="Write the steps as MTOS sub-agent drafts and open MTOS"><img class="mtos-mark" src="connector.png" alt=""> Send to MTOS</button>
+    </div>`;
+  }
+  function briefOf(t) {
+    const steps = stepsOf(t).map((x, i) => `${i + 1}. [${x.status || 'todo'}] ${x.name}${x.prompt ? `\n   ${x.prompt.split('\n')[0]}` : ''}`).join('\n');
+    return [`Task ${t.id}: ${t.name}`, t.role ? `Role: ${t.role}` : '', t.doneWhen ? `Done when: ${t.doneWhen}` : '', t.detail ? `\n${t.detail}` : '', steps ? `\nSteps:\n${steps}` : '', '\nWork in this repository. Read the project text first. Stay within the task; flag anything outside it instead of doing it.'].filter(Boolean).join('\n');
+  }
+
+  // repos and skills that raise the quality of the output: recommended for the task, searched on GitHub, or
+  // the ones already installed. One click installs (a shallow clone into the project).
+  const H = { kind: 'repos', mode: 'rec', q: '', items: null, inst: null, busy: false, err: '' };
+  function helpHtml(t) {
+    if (t.status === 'done') return '';
+    const tab = (k, label) => `<button class="hp-tab${H.kind === k ? ' on' : ''}" data-st="hp-kind" data-kind="${k}">${label}</button>`;
+    const seg = (m, label) => `<button class="hp-seg${H.mode === m ? ' on' : ''}" data-st="hp-mode" data-mode="${m}">${label}</button>`;
+    let body;
+    if (H.busy) body = '<p class="mut small">Looking…</p>';
+    else if (H.err) body = `<p class="sw-res is-miss small">${esc(H.err)}</p>`;
+    else if (H.mode === 'inst') {
+      const inst = H.inst || { repos: [], skills: [] };
+      const list = H.kind === 'repos' ? inst.repos : inst.skills;
+      body = list.length ? `<ul class="hp-list">${list.map(x => `<li><span class="hp-name">${esc(x.name)}</span>${x.about ? `<span class="hp-about">${esc(x.about)}</span>` : ''}<span class="hp-meta mono">${esc(x.dir || x.where || '')}</span></li>`).join('')}</ul>`
+        : `<p class="mut small">No ${H.kind === 'repos' ? 'repos in .throughline/repos' : 'skills in .claude/skills'} yet. Install one from Recommended or Search.</p>`;
+    } else if (!H.items) body = `<p class="mut small">${H.mode === 'rec' ? 'Recommendations come from the task name and the languages of its steps.' : 'Search GitHub by name, topic or language.'}</p>`;
+    else if (!H.items.length) body = '<p class="mut small">Nothing found. Try other words.</p>';
+    else {
+      const have = new Set(((H.inst || {})[H.kind] || []).map(x => x.name.toLowerCase()));
+      body = `<ul class="hp-list">${H.items.map(x => `<li>
+        <span class="hp-name"><a href="${esc(x.url)}" data-st="hp-open" data-url="${esc(x.url)}">${esc(x.name)}</a> <span class="hp-stars">★ ${x.stars >= 1000 ? `${Math.round(x.stars / 100) / 10}k` : x.stars}</span>${x.lang ? `<span class="hp-lang">${esc(x.lang)}</span>` : ''}</span>
+        ${x.about ? `<span class="hp-about">${esc(x.about)}</span>` : ''}
+        ${have.has(x.name.toLowerCase()) ? '<span class="hp-meta">installed</span>' : `<button class="btn sm" data-st="hp-install" data-name="${esc(x.name)}">Install</button>`}
+      </li>`).join('')}</ul>`;
+    }
+    return `<div class="ov-help">
+      <div class="hp-head"><span class="hp-tabs">${tab('repos', 'Repos')}${tab('skills', 'Skills')}</span><span class="hp-segs">${seg('rec', 'Recommended')}${seg('search', 'Search')}${seg('inst', 'Installed')}</span></div>
+      ${H.mode === 'search' ? `<form class="hp-search" data-form="st-help-search"><input class="in" name="q" value="${esc(H.q)}" placeholder="${H.kind === 'repos' ? 'e.g. lit web components testing' : 'e.g. frontend review skill'}" aria-label="Search GitHub"><button class="btn sm" type="submit">Search</button></form>` : ''}
+      ${H.mode === 'rec' && H.q ? `<p class="mut small hp-q">for “${esc(H.q)}”</p>` : ''}
+      ${body}
+    </div>`;
+  }
+  async function helpLoad(t) {
+    H.busy = true; H.err = ''; redrawBody();
+    try {
+      if (!H.inst) H.inst = await call('help.installed');
+      if (H.mode === 'rec') { const r = await call('help.recommend', { taskId: t.id, kind: H.kind }); H.q = r.q; H.items = r.items; }
+      else if (H.mode === 'search' && H.q) { const r = await call('help.search', { q: H.q, kind: H.kind }); H.items = r.items; }
+    } catch (e) { H.err = e.message || String(e); }
+    H.busy = false; redrawBody();
+  }
+
   function nextHtml(t) {
     const list = stepsOf(t);
     if (!list.length) return '';
@@ -545,7 +604,7 @@ window.TLSteps = function createSteps(api) {
     // the check command: the board runs it on the owner's click and records met from its exit code
     const ver = s.verify && !s.draft ? `<p class="sw-verify"><span class="small mut">Check command</span> <code>${esc(s.verify)}</code> <button class="btn ghost sm" data-st="verify"${busy ? ' disabled' : ''}>Run the check</button></p>` : '';
     return `<div class="sw">
-      ${held || `<p class="sw-why">${s.prompt ? esc(lead(s.prompt)) : 'No prompt yet. Write one with Edit, or ask Claude under Changes you want.'}</p>`}
+      ${held || (s.prompt ? `<p class="sw-why">${esc(lead(s.prompt))}</p>` : `<div class="sw-empty"><p class="sw-why">No prompt yet.</p>${S.st.claude.available ? `<button class="btn primary sw-write" data-st="write-held"${busy ? ' disabled' : ''}>${I.svg('sparkle')} ${busy ? 'Claude is writing it…' : 'Write the prompt with Claude'}</button>` : ''}<span class="small mut">or write it yourself with Edit</span></div>`)}
       <div class="sw-head"><span class="small mut">${s.prompt ? `Prompt · ${s.promptBy ? `by ${esc(s.promptBy)} · ` : ''}${esc(when(s.promptAt))} · version ${(s.history || []).length + 1}` : ''}</span>
         <span>${(s.history || []).length ? '<button class="btn ghost sm" data-st="undo">Undo last rewrite</button>' : ''}${!s.draft && s.status !== 'todo' ? `<button class="btn ghost sm" data-st="result">${r ? 'Edit the result' : 'Add the result'}</button>` : ''}<button class="btn ghost sm" data-st="whole" hidden>Show it all</button></span></div>
       <pre class="prompt fit" tabindex="0">${esc(s.prompt || '')}</pre>
@@ -653,7 +712,7 @@ window.TLSteps = function createSteps(api) {
     const group = (label, list, empty) => `<div class="rl-g"><span class="rl-h">${label}</span>${list.length ? list.map(x => miniHtml(x)).join('') : `<p class="rl-none">${empty}</p>`}</div>`;
     const more = r.sameKind.slice(0, 6);
     return `<nav class="st-rail" aria-label="Tasks related to ${esc(t.id)}">
-      <button class="rl-back" data-st="close" title="Back to Flow (Esc)">${I.svg('back')}<span class="st-brand">${I.mark}Throughline</span></button>
+      <button class="rl-back" data-st="close" title="Back (Esc)">${I.svg('back')}<span class="st-brand">${I.mark}Throughline</span></button>
       ${group('Comes before', r.before, 'Nothing: it can start at once.')}
       <div class="rl-g"><span class="rl-h">This task</span>${miniHtml(t, true)}</div>
       ${group('Leads to', r.after, 'Nothing waits on it.')}
@@ -703,7 +762,9 @@ window.TLSteps = function createSteps(api) {
     el.setAttribute('aria-label', `${t.id}: ${t.name}`);
     const keep = keepFocus(el);
     const s = V.sel && stepsOf(t).find(x => x.id === V.sel);
+    el.classList.toggle('rail-open', !!S.ui.railOpen);
     el.innerHTML = `${railHtml(t)}
+      <button class="btn ghost sm rail-tgl" data-st="rail" title="${S.ui.railOpen ? 'Hide related tasks' : 'Show related tasks'}">${S.ui.railOpen ? '◀ Related' : '▶ Related'}</button>
       <div class="tv">${headerHtml(t)}${summaryHtml(t)}
         <div class="tv-body">
           ${laneHtml(t)}
@@ -787,6 +848,8 @@ window.TLSteps = function createSteps(api) {
     render();
     if (switching) animateSwap(); else animateOpen(rect);
     if (!V.helpers) { try { V.helpers = await call('helpers.list'); } catch { V.helpers = { agents: [], skills: [] }; } }
+    H.items = null; H.inst = null; H.err = ''; H.mode = 'rec';
+    if (t && t.status !== 'done') helpLoad(t);
   }
 
   function close(quiet) {
@@ -990,6 +1053,22 @@ window.TLSteps = function createSteps(api) {
         case 'type': V.type = V.type === b.dataset.type ? null : b.dataset.type; render(); break;
         case 'desel': V.sel = null; V.view = null; render(); animateSwap(); break;
         case 'pick': pick(b.dataset.step); break;
+        case 'to-terminal': await call('host.terminal', { brief: briefOf(t) }); toast(`Terminal opened with Claude Code. The brief for ${t.id} is in your clipboard: paste it to start.`); break;
+        case 'to-mtos': {
+          const w = await call('mtos.send', { taskId: t.id });
+          const r = await call('host.mtos', { brief: briefOf(t) });
+          toast(r && r.via === 'mtos' ? `${(w.drafts || []).length || 'The'} draft(s) written to .agent-terminal/drafts; MTOS is opening on this project.` : `Drafts written to .agent-terminal/drafts. MTOS was not found (set "mtos" to its program in the config), so a terminal opened instead with the brief in your clipboard.`);
+          break;
+        }
+        case 'hp-kind': H.kind = b.dataset.kind; H.items = null; if (H.mode !== 'inst') await helpLoad(t); else redrawBody(); break;
+        case 'hp-mode': H.mode = b.dataset.mode; H.items = null; if (H.mode === 'rec' || (H.mode === 'search' && H.q)) await helpLoad(t); else if (H.mode === 'inst' && !H.inst) await helpLoad(t); else redrawBody(); break;
+        case 'hp-open': e.preventDefault(); await call('host.openUrl', { url: b.dataset.url }); break;
+        case 'hp-install': {
+          b.disabled = true; b.textContent = 'Installing…';
+          try { const r = await call('help.install', { name: b.dataset.name, kind: H.kind }); toast(r.already ? `${b.dataset.name} is already in ${r.dir}` : `${b.dataset.name} installed into ${r.dir}`); H.inst = null; await helpLoad(t); }
+          catch (err) { b.disabled = false; b.textContent = 'Install'; toast(err.message || String(err), true); }
+          break;
+        }
         case 'tab': {
           V.tab[b.dataset.which] = b.dataset.tab; V.view = null;
           view().querySelectorAll('.tab').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); });
@@ -1032,6 +1111,7 @@ window.TLSteps = function createSteps(api) {
         }
         case 'ask-skip': delete V.ask[`${t.id}.${V.sel}`]; render(); break;
         case 'write-held': await request('claude', ''); break;
+        case 'rail': S.ui.railOpen = !S.ui.railOpen; saveUi(); refresh(); break;
         case 'goal': {
           const want = b.dataset.met === 'yes';
           await call('task.goal', { id: t.id, met: t.goalMet === want ? null : want });
@@ -1067,6 +1147,7 @@ window.TLSteps = function createSteps(api) {
     e.preventDefault();
     try {
       if (f.dataset.form === 'st-breakdown') { await breakdown(val(f, 'goal').trim(), true); return; }
+      if (f.dataset.form === 'st-help-search') { H.q = val(f, 'q').trim(); if (H.q) await helpLoad(task()); return; }
       if (f.dataset.form === 'st-request') {
         const mode = (e.submitter && e.submitter.value) || 'claude';
         const text = val(f, 'text').trim();

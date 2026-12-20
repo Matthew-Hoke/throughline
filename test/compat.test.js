@@ -39,3 +39,9 @@ test('re-importing a tracker page keeps work done on the board', () => {
   assert.deepEqual(m.changes.map(c => c.id), ['CH-9', 'CH-1']);
   assert.equal(m.changes[1].title, 'from the page, newer words');
 });
+
+test('layout is flow or pipeline, flow by default, picked by hand', () => {
+  assert.equal(P.normalize({ title: 'x' }).layout, 'flow');
+  assert.equal(P.normalize({ title: 'x', layout: 'pipeline' }).layout, 'pipeline');
+  assert.equal(P.normalize({ title: 'x', layout: 'spiral' }).layout, 'flow');
+});

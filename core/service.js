@@ -12,6 +12,8 @@ const R = require('./results');
 const PE = require('./promptedits');
 const D = require('./drift');
 const SK = require('./skills');
+const RH = require('./repohelp');
+const MT = require('./mtos');
 const APP_ROOT = path.join(__dirname, '..');
 const { parseDiff, fileSummaries } = require('./diff');
 const { fromTrackerHtml, mergeKept } = require('./importer');
@@ -116,9 +118,12 @@ function createService({ root, settings = () => ({}) }) {
   }
   function autoState() {
     const st = job ? job.st : readAuto();
-    if (!st) return { running: false, queue: [], current: [], done: [], failed: [], cost: 0 };
+    if (!st) return { running: false, queue: [], current: [], done: [], failed: [], cost: 0, lastRun: null };
     const live = st.running && (st.pid === process.pid ? !!job : alive(st.pid)) && Date.now() - Date.parse(st.updatedAt) < STALE;
-    return { ...st, running: !!live };
+    // what the last run really cost and took, so the board quotes a measured number, never a guess
+    const done = Array.isArray(st.done) ? st.done : [];
+    const lastRun = done.length ? { tasks: done.length, steps: done.reduce((n, d) => n + (d.steps || 0), 0), cost: Math.round(done.reduce((n, d) => n + (d.cost || 0), 0) * 100) / 100, ms: done.reduce((n, d) => n + (d.ms || 0), 0), at: st.updatedAt || null } : null;
+    return { ...st, running: !!live, lastRun };
   }
   const unplanned = plan => plan.tasks.filter(t => t.status !== 'done' && !(t.subtasks && t.subtasks.length));
   // Steps are written just in time: only for tasks that start by tomorrow. A prompt written days ahead
@@ -162,8 +167,9 @@ function createService({ root, settings = () => ({}) }) {
         st.current = [id];
         save();
         try {
+          const t0 = Date.now();
           const r = await methods['claude.breakdown']({ taskId: id, goal: t.stepsGoal || '' });
-          st.done.push({ id, steps: r.ids.length, cost: r.cost || 0 });
+          st.done.push({ id, steps: r.ids.length, cost: r.cost || 0, ms: Date.now() - t0, at: new Date().toISOString() });
           st.cost = Math.round((st.cost + (r.cost || 0)) * 100) / 100;
         } catch (e) {
           st.failed.push({ id, error: String(e.message || e).slice(0, 200) });
@@ -328,6 +334,7 @@ function createService({ root, settings = () => ({}) }) {
         if (s.dayState !== undefined && P.DAY_STATES.includes(s.dayState)) p.dayState = s.dayState;
         if (s.latest !== undefined) p.latest = String(s.latest);
         if (Array.isArray(s.waiting)) p.waiting = s.waiting.map(String).filter(x => x.trim());
+        if (s.layout === 'flow' || s.layout === 'pipeline') p.layout = s.layout;
       });
       return { ok: true };
     },
@@ -496,6 +503,13 @@ function createService({ root, settings = () => ({}) }) {
     // ---------------------------------------------------------------- steps inside a task
     // Agents and skills a step may name (the project's .claude folders and the built-in ones).
     'helpers.list': () => helpers(loadOrNull()),
+    // repos and skills for a task: recommended from the task itself, searched, installed, installed from GitHub
+    'help.recommend': async ({ taskId, kind = 'repos' }) => { const p = P.load(root); const t = needTask(p, taskId); const q = RH.queryFor(p, t, kind); return { q, items: await RH.search(q, kind) }; },
+    'help.search': async ({ q, kind = 'repos' }) => ({ q, items: await RH.search(String(q || '').trim().slice(0, 120), kind) }),
+    'help.installed': () => RH.installed(root, helpers(loadOrNull())),
+    'help.install': ({ name, kind = 'repos' }) => RH.install(root, String(name || ''), kind),
+    // the task goes to MTOS as sub-agent drafts (never sent: only the Proctor key can)
+    'mtos.send': ({ taskId }) => { const p = P.load(root); needTask(p, taskId); return MT.writeRun(root, p, taskId); },
 
     'subtask.upsert': async ({ taskId, step }) => {
       if (!step || !String(step.name || '').trim()) throw bad('A step needs a name.');

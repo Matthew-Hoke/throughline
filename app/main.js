@@ -5,7 +5,7 @@
 //
 //   npm run app -- [--project <folder>] [--screenshot <file.png> [--expand]]
 
-const { app, BrowserWindow, ipcMain, dialog, protocol, net, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, net, Menu, shell, clipboard } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -101,6 +101,41 @@ async function hostRequest(method, params) {
       if (!fs.existsSync(abs)) throw new Error('That file no longer exists in the working tree.');
       const via = await openInCode(abs, Math.max(1, Math.round(+params.line) || 1));
       return { ok: true, via };
+    }
+    case 'host.openUrl': { const u = String(params && params.url || ''); if (/^https:\/\/github\.com\//.test(u)) await shell.openExternal(u); return { ok: true }; }
+    case 'host.mtos': {
+      // MTOS (the agent terminal): a path in the config, else the agent-terminal folder beside this
+      // repo: its built program in dist/ if there is one, else `npm start` there
+      const cfg = readCfg();
+      const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ELECTRON_|CHROME_)/i.test(k)));
+      const launch = (cmd, args, cwd) => { const ch = spawn(cmd, args, { cwd, detached: true, stdio: 'ignore', env, windowsHide: false }); ch.on('error', () => {}); ch.unref(); };
+      const exe = cfg.mtos || (cfg.claude && cfg.claude.mtos);
+      if (exe && fs.existsSync(exe)) { launch(exe, ['--folder', root], path.dirname(exe)); return { ok: true, via: 'mtos' }; }
+      const home = path.join(ROOT, '..', 'agent-terminal');
+      if (isDir(home)) {
+        const built = [];
+        const walk = (d, depth) => { if (depth > 2) return; let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of es) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f, depth + 1); else if (/\.exe$/i.test(e.name) && !/^(electron|unins|setup)/i.test(e.name)) built.push(f); } };
+        walk(path.join(home, 'dist'), 0);
+        if (built[0]) { launch(built[0], ['--folder', root], path.dirname(built[0])); return { ok: true, via: 'mtos' }; }
+        if (fs.existsSync(path.join(home, 'package.json'))) {
+          if (process.platform === 'win32') launch('cmd.exe', ['/c', 'start', 'MTOS', '/d', home, 'cmd', '/c', 'npm start -- --folder "' + root + '"'], home);
+          else launch('npm', ['start', '--', '--folder', root], home);
+          return { ok: true, via: 'mtos' };
+        }
+      }
+      params = Object.assign({}, params, { noMtos: true });
+      // falls through to a terminal
+    }
+    case 'host.terminal': {
+      // Windows Terminal when it is there, else a plain console; Claude Code starts in the project folder
+      if (params && params.brief) clipboard.writeText(params.brief);
+      const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ELECTRON_|CHROME_)/i.test(k)));
+      const start = (cmd, args) => { const ch = spawn(cmd, args, { cwd: root, detached: true, stdio: 'ignore', env, windowsHide: false }); ch.on('error', () => {}); ch.unref(); };
+      if (process.platform === 'win32') {
+        try { execFileSync('where', ['wt'], { stdio: 'ignore', windowsHide: true }); start('wt.exe', ['-d', root, 'cmd', '/k', 'claude']); return { ok: true, via: 'wt', noMtos: !!(params && params.noMtos) }; } catch { /* no Windows Terminal */ }
+        start('cmd.exe', ['/c', 'start', 'Claude Code', '/d', root, 'cmd', '/k', 'claude']); return { ok: true, via: 'cmd', noMtos: !!(params && params.noMtos) };
+      }
+      start('x-terminal-emulator', ['-e', 'claude']); return { ok: true, via: 'x' };
     }
     case 'host.importTracker': {
       const r = await dialog.showOpenDialog(win, { title: 'Choose a tracker page', properties: ['openFile'], filters: [{ name: 'Tracker page', extensions: ['html', 'htm'] }] });
