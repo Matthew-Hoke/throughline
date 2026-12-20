@@ -56,7 +56,7 @@ window.TLIcons = (() => {
   };
   const STATUS = { todo: 'not started', active: 'in progress', paused: 'paused', done: 'done' };
   const status = (st, cls = '') => `<span class="sti sti-${st}" title="${STATUS[st] || st}">${svg(st in P ? st : 'todo', cls)}</span>`;
-  // The Bent T logo (same drawing as vscode/icon.svg): lime tile, the T's stem turns and runs off the edge.
+  // The Bent T logo (same drawing as app/icon.svg): lime tile, the T's stem turns and runs off the edge.
   const mark = '<svg class="mark" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="22" fill="#C8FF4D"/><path d="M22 30H70M46 30V60Q46 72 58 72H96" fill="none" stroke="#111318" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   return { svg, kind, status, STATUS, mark };
 })();
