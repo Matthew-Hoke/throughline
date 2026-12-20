@@ -1004,7 +1004,7 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 /* feel: no text selection while panning, eased motion, buttons that press */
 .flow-view, .flow-view * { -webkit-user-select: none; user-select: none; }
 .flow-view input, .flow-view textarea, .flow-view [contenteditable] { -webkit-user-select: text; user-select: text; }
-.fl-stage { will-change: transform; }
+/* no will-change on the zoomed stage: it pins the layer's bitmap at its first scale, so zoomed text goes soft */
 .btn, .nav a, .nx-i, .fl-seg button, .fl-day, .fl-rel, .now-b, .now-x { transition: transform .14s cubic-bezier(.2,.8,.2,1), background-color .16s, border-color .16s, box-shadow .16s, color .16s; }
 .btn:active, .fl-seg button:active, .now-b:active, .now-x:active { transform: translateY(1px) scale(.97); }
 .nav a:active, .nx-i:active { transform: scale(.97); }
