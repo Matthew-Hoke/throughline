@@ -430,7 +430,9 @@ window.TLFlow = function createFlow(api) {
     // dark, its kind's colour pulled towards the done green, and carries a big mark
     const done = t.status === 'done';
     // done: solid in its kind's colour. In progress: a stronger tint; to do: a light tint, so the kind still reads when zoomed out
-    const fill = done ? col : t.status === 'active' ? mix(col, C.bay, 0.66) : t.status === 'paused' ? mix(col, C.bay, 0.88) : mix(col, C.bay, 0.8);
+    // every card wears its kind's colour at full strength (the tints read as mud); the state is the edge:
+    // done solid, in progress a bright ring, to do a dashed edge in a deeper shade, paused greyed
+    const fill = t.status === 'paused' ? mix(col, C.bay, 0.7) : col;
     const darkInk = lum(fill) > 0.42;
     const stamp = done && Pets ? `<i class="fs-stamp" style="color:${mix(fill, darkInk ? '#111318' : '#FFFFFF', 0.34)}">${Pets.stamp(petSet())}</i>` : '';
     let meta;
@@ -444,7 +446,7 @@ window.TLFlow = function createFlow(api) {
     const planning = S.auto && S.auto.running && S.auto.current.includes(t.id);
     return `<button class="fl-shape st-${t.status}${m.sizeFrom === 'guess' ? ' guess' : ''}${darkInk ? ' dark' : ''}${small ? ' sm' : ''}${tall ? ' tall' : ''}${ord === 1 ? ' next' : ''}${planning ? ' planning' : ''}${S.ui.flowSel === t.id ? ' sel' : ''}${s.folded ? ' folded' : ''}"
       data-id="${esc(t.id)}" title="${esc(title)}" aria-label="${esc(title)}"
-      style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--c:${col};--edge:${col};--fill:${fill};--ink:${darkInk ? '#111318' : '#ECEAE3'};border-radius:${Math.round(s.h * 0.28)}px">
+      style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--c:${col};--edge:${mix(col, '#000000', 0.38)};--fill:${fill};--ink:${darkInk ? '#111318' : '#ECEAE3'};border-radius:${Math.round(s.h * 0.28)}px">
       <span class="fs-top">${I.status(t.status)}${I.svg(I.kind(catOf(t)), 'fs-kind')}<span class="fs-id">${esc(t.id)}</span>${ord ? `<span class="fs-ord">${ord === 1 ? 'NEXT' : `#${ord}`}</span>` : ''}</span>
       <span class="fs-name">${esc(t.name)}</span>
       ${small ? '' : `<span class="fs-meta">${meta}${time ? ` · ${time}` : ''} · ${esc(dueLabel(t))}</span>`}

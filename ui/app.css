@@ -293,7 +293,7 @@ dialog .dh { display: flex; justify-content: space-between; align-items: center;
 .fl-band .bc { font: 12px var(--ui); color: var(--muted); }
 .fl-shape { position: absolute; z-index: 1; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 8px 16px; text-align: left;
   background: var(--fill); color: var(--ink); border: 1.5px solid var(--c); cursor: grab; overflow: hidden; touch-action: none; }
-.fl-shape.st-active { border: 1.5px solid var(--c); }
+.fl-shape.st-active { border: 2px solid var(--fg); }
 .fl-shape.st-paused { border: 1.5px dashed var(--muted); }
 .fl-shape.guess { border-style: dashed; }
 .fl-shape:hover { box-shadow: 0 0 0 2px var(--accent); }
@@ -362,7 +362,7 @@ body.in-flow { overflow: hidden; }
 .fl-stage .fl-shape.dragging { z-index: 6; }
 /* the further out, the less text: keep the circles readable */
 .lod-mid .fl-shape .fs-meta, .lod-mid .fl-shape .fs-due, .lod-mid .fl-day .dm, .lod-mid .fl-rel .rw { visibility: hidden; }
-.lod-far .fl-shape:not(.st-done) { background: color-mix(in srgb, var(--c) 55%, var(--bay)) !important; border-width: 3px; }
+.lod-far .fl-shape:not(.st-done) { border-width: 3px; }
 .lod-mid .fl-shape:not(.st-done) { border-width: 2.5px; }
 .lod-far .fl-shape > span, .lod-far .fl-day .dn, .lod-far .fl-day .dm, .lod-far .fl-day .ds, .lod-far .fl-rel .rw, .lod-far .fl-rel .rn, .lod-far .fl-rel .rk { visibility: hidden; }
 .lod-far .fl-day .dl { font-size: min(calc(15px / var(--s)), calc(var(--d) * 0.3)); }
@@ -715,7 +715,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
 /* Flow task shapes: status, kind of work, order of work */
 .fl-shape { transition: transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s; }
 .fl-shape:hover { transform: translateY(-2px); }
-.fl-shape.st-todo { border: 1.5px dashed var(--c); }
+.fl-shape.st-todo { border: 1.5px dashed var(--edge); }
 .fl-shape.st-active { background-image: none; }
 .fs-top { display: flex; align-items: center; gap: 5px; min-width: 0; font: 600 11px var(--ui); letter-spacing: .04em; }
 .fs-top .ic { width: 14px; height: 14px; }
@@ -751,7 +751,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .fl-shape:focus-visible, .scard:focus-visible, .rl-task:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent); }
 /* unfinished tasks: a quiet edge, the kind's colour on the left only */
-.fl-shape.st-done { border: 1px solid var(--c); }
+.fl-shape.st-done { border: 1.5px solid var(--edge); }
 .fl-shape.sel { box-shadow: 0 0 0 2px #EBECEF; }
 .fl-shape.planning { box-shadow: 0 0 0 3px var(--accent); animation: st-plan 1.4s ease-in-out infinite; }
 @keyframes st-plan { 50% { box-shadow: 0 0 0 6px var(--accent); } }
@@ -1008,7 +1008,7 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 
 /* pipeline reader: the open row is readable, the folded rows are a strip; pieces slide between the two */
 .fl-viewport.pipe .fl-shape, .fl-viewport.pipe .fl-day, .fl-viewport.pipe .fl-rel { transition: left .32s cubic-bezier(.2,.8,.2,1), top .32s cubic-bezier(.2,.8,.2,1), width .32s cubic-bezier(.2,.8,.2,1), height .32s cubic-bezier(.2,.8,.2,1), opacity .25s, transform .14s; }
-.fl-viewport.pipe .fl-shape.folded { padding: 0 8px; opacity: .72; border-width: 2px; background: color-mix(in srgb, var(--c) 45%, var(--bay)) !important; }
+.fl-viewport.pipe .fl-shape.folded { padding: 0 8px; border-width: 2px; }
 .fl-viewport.pipe .fl-shape.folded > span { visibility: hidden; }
 .fl-viewport.pipe .fl-shape.folded .fs-stamp { display: none; }
 .fl-viewport.pipe .fl-day.folded .dn, .fl-viewport.pipe .fl-day.folded .ds, .fl-viewport.pipe .fl-day.folded .dt, .fl-viewport.pipe .fl-rel.folded .rk, .fl-viewport.pipe .fl-rel.folded .rn { display: none; }
