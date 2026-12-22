@@ -6,7 +6,7 @@
   "publisher": "local",
   "icon": "vscode/icon.png",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "engines": {
     "vscode": "^1.90.0"
   },
