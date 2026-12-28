@@ -167,11 +167,6 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'A milestone id (m2) or a stage as day:3.' } }, required: ['id'], additionalProperties: false },
   },
   {
-    name: 'throughline_merge_milestone',
-    description: 'Merge the branches of a milestone run whose results passed, in the run order; stops at the first conflict and says which branch. Passed steps are marked done on the board.',
-    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
-  },
-  {
     name: 'throughline_task_history',
     description: "What happened on a task: the owner's own Claude Code thread for it (one session per task) and what each sub-agent said and changed, in time order.",
     inputSchema: { type: 'object', properties: { task: { type: 'string' } }, required: ['task'], additionalProperties: false },
@@ -398,7 +393,6 @@ async function callTool(name, a = {}) {
       return 'Board headline updated.';
     }
     case 'throughline_run_milestone': return JSON.stringify(await svc.handle('milestone.run', { id: a.id }), null, 1);
-    case 'throughline_merge_milestone': return JSON.stringify(await svc.handle('milestone.merge', { id: a.id }), null, 1);
     case 'throughline_task_history': {
       const h = await svc.handle('work.history', { taskId: a.task });
       return [`Thread ${h.session || '(none)'} · ${h.runs} runs`, ...h.entries.map(e => `[${e.at || ''}] ${e.who} (${e.kind}): ${e.text}`)].join('\n');

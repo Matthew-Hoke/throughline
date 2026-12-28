@@ -103,6 +103,7 @@ async function hostRequest(method, params) {
       return { ok: true, via };
     }
     case 'host.openUrl': { const u = String(params && params.url || ''); if (/^https:\/\/github\.com\//.test(u)) await shell.openExternal(u); return { ok: true }; }
+    case 'host.showFolder': { const rel = String(params && params.dir || ''); const abs = path.resolve(root, rel); if (!abs.startsWith(root)) throw new Error('Outside the project.'); await shell.openPath(abs); return { ok: true }; }
     case 'host.mtos': {
       // MTOS (the agent terminal): a path in the config, else the agent-terminal folder beside this
       // repo: its built program in dist/ if there is one, else `npm start` there

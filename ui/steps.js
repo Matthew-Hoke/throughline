@@ -421,6 +421,7 @@ window.TLSteps = function createSteps(api) {
     if (t.status === 'done') return '';
     return `<div class="ov-run">
       <button class="btn primary sm" data-st="to-terminal" title="Open a terminal in the project with Claude Code started and this task's brief in the clipboard">${I.svg('terminal')} Insert prompt into terminal</button>
+      ${host.kind === 'app' ? `<button class="btn sm" data-st="task-folder" title="Open this task's folder (its brief, steps, files and thread) in Explorer">${I.svg('copy')} Task folder</button>` : ''}
       <button class="btn sm mtos" data-st="to-mtos" title="Write the steps as MTOS sub-agent drafts and open MTOS"><img class="mtos-mark" src="connector.png" alt=""> Send to MTOS</button>
     </div>`;
   }
@@ -1081,6 +1082,7 @@ window.TLSteps = function createSteps(api) {
           toast(w.first ? `Terminal opened: a new Claude Code thread for ${t.id}. The brief is in your clipboard: paste it to start.` : `Terminal opened on ${t.id}'s own thread (run ${w.args[1].slice(0, 8)}…, resumed). The brief is in your clipboard.`);
           break;
         }
+        case 'task-folder': { const r = await call('work.folder', { taskId: t.id }); await call('host.showFolder', { dir: r.dir }); break; }
         case 'to-mtos': {
           const w = await call('mtos.send', { taskId: t.id });
           const r = await call('host.mtos', { brief: briefOf(t) });

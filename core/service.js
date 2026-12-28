@@ -13,6 +13,8 @@ const PE = require('./promptedits');
 const D = require('./drift');
 const SK = require('./skills');
 const WB = require('./workbench');
+const MI = require('./mirror');
+P.onSave((r, plan) => MI.sync(r, plan));
 const RH = require('./repohelp');
 const MT = require('./mtos');
 const APP_ROOT = path.join(__dirname, '..');
@@ -270,7 +272,7 @@ function createService({ root, settings = () => ({}) }) {
   }
   async function state() {
     const plan0 = loadOrNull();
-    if (plan0) importIfNew();
+    if (plan0) { importIfNew(); if (!fs.existsSync(path.join(root, MI.WORK, 'README.md'))) { try { MI.sync(root, plan0); } catch { /* a view */ } } }
     const plan = loadOrNull();
     const gitInfo = await G.info(plan ? repoDir(plan) : root);
     // the free prompt checks (word count, quoted line numbers) for each written step, by reference
@@ -523,9 +525,12 @@ function createService({ root, settings = () => ({}) }) {
     'helpers.list': () => helpers(loadOrNull()),
 
     // the workbench: a task's own Claude Code thread and its log; a milestone as one isolated run
-    'work.terminal': ({ taskId }) => { const t = needTask(P.load(root), taskId); return WB.terminalArgs(root, t); },
-    'work.history': ({ taskId }) => { const t = needTask(P.load(root), taskId); return WB.history(root, t); },
+    'work.terminal': ({ taskId }) => { const p = P.load(root); const t = needTask(p, taskId); return WB.terminalArgs(root, t, p); },
+    'work.history': ({ taskId }) => { const p = P.load(root); const t = needTask(p, taskId); return WB.history(root, t, { plan: p }); },
+    'work.sync': () => MI.sync(root, P.load(root)),
+    'work.folder': ({ taskId }) => { const p = P.load(root); const t = needTask(p, taskId); return { dir: path.relative(root, MI.taskDir(root, p, t)) }; },
     'milestone.run': ({ id, model }) => WB.runMilestone(root, P.load(root), id, model ? { model } : {}),
+    'milestone.unstepped': ({ id }) => WB.unstepped(P.load(root), id),
     'milestone.state': ({ id }) => WB.milestoneState(root, String(id).replace(/^day:/, 'day-')),
     'milestone.merge': ({ id }) => { const r = WB.mergeMilestone(root, String(id).replace(/^day:/, 'day-')); importIfNew(); return r; },
     'milestone.prune': ({ id }) => WB.pruneWorktrees(root, String(id).replace(/^day:/, 'day-')),

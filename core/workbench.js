@@ -10,6 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFileSync, spawn } = require('child_process');
 const MT = require('./mtos');
+const MI = require('./mirror');
 
 const WORK = path.join('.throughline', 'work');
 const WT = path.join('.throughline', 'wt');
@@ -20,9 +21,13 @@ const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8'))
 const writeJson = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o, null, 2) + '\n', 'utf8'); };
 
 // ---- one task's workspace
-function dirFor(root, taskId) { return path.join(root, WORK, String(taskId).replace(/[^\w.-]/g, '_')); }
-function sessionFor(root, task) {
-  const f = path.join(dirFor(root, task.id), 'session.json');
+function dirFor(root, taskId, plan) {
+  const t = plan && (plan.tasks || []).find(x => x.id === taskId);
+  if (t) return MI.taskDir(root, plan, t);
+  return path.join(root, WORK, String(taskId).replace(/[^\w.-]/g, '_'));
+}
+function sessionFor(root, task, plan) {
+  const f = path.join(dirFor(root, task.id, plan), 'session.json');
   const s = readJson(f, null);
   if (s && s.session) return s;
   const made = { task: task.id, session: uuid(), created: new Date().toISOString(), runs: 0 };
@@ -31,9 +36,9 @@ function sessionFor(root, task) {
 }
 // the command that opens this task's own Claude Code thread: a new session the first time, the
 // same one resumed after that, so the history of the task is one conversation
-function terminalArgs(root, task) {
-  const s = sessionFor(root, task);
-  const f = path.join(dirFor(root, task.id), 'session.json');
+function terminalArgs(root, task, plan) {
+  const s = sessionFor(root, task, plan);
+  const f = path.join(dirFor(root, task.id, plan), 'session.json');
   const args = s.runs ? ['--resume', s.session] : ['--session-id', s.session];
   s.runs = (s.runs || 0) + 1; s.last = new Date().toISOString();
   writeJson(f, s);
@@ -69,7 +74,7 @@ function readTranscript(file, { max = MAX_LOG } = {}) {
 // everything that happened on a task, in order: the owner's own Claude Code thread, and what each
 // sub-agent said in its mtos result
 function history(root, task, opts = {}) {
-  const s = readJson(path.join(dirFor(root, task.id), 'session.json'), null);
+  const s = readJson(path.join(dirFor(root, task.id, opts.plan), 'session.json'), null);
   const entries = [];
   if (s && s.session) for (const e of readTranscript(transcriptPath(root, s.session, opts))) entries.push({ ...e, thread: 'owner' });
   for (const r of MT.readResults(root)) {
@@ -89,6 +94,8 @@ function targetOf(plan, id) {
   if (dm) { const d = +dm[1]; const st = (plan.steps || [])[d - 1]; return { id: `day-${d}`, day: d, name: st && (st.name || st.short) ? `${st.short || ''} ${st.name || ''}`.trim() : `Day ${d}` }; }
   return (plan.milestones || []).find(x => x.id === id) || null;
 }
+function targetTasks(plan, m) { return m.day ? (plan.tasks || []).filter(t => t.start === m.day && t.status !== 'done') : tasksOf(plan, m.id); }
+function unstepped(plan, id) { const m = targetOf(plan, id); return m ? targetTasks(plan, m).filter(t => !(t.subtasks || []).length).map(t => t.id) : []; }
 function tasksOf(plan, milestoneId) {
   return (plan.tasks || []).filter(t => t.feeds === milestoneId && t.status !== 'done');
 }
@@ -121,7 +128,7 @@ function runMilestone(root, plan, milestoneId, opts = {}) {
   if (!m) throw new Error(`no milestone ${milestoneId}`);
   const repo = isRepo(root) && !opts.noWorktrees;
   const run = { milestone: m.id, name: m.name, at: new Date().toISOString(), tasks: [], merge: [] };
-  for (const t of (m.day ? (plan.tasks || []).filter(t => t.start === m.day && t.status !== 'done') : tasksOf(plan, m.id))) {
+  for (const t of targetTasks(plan, m)) {
     const w = MT.writeRun(root, plan, t.id, opts);
     for (const d of w.drafts) {
       if (!d.file) continue;
@@ -206,4 +213,4 @@ function milestoneState(root, milestoneId) {
   return { milestone: run.milestone, name: run.name, at: run.at, tasks: run.tasks.length, drafts, counts };
 }
 
-module.exports = { targetOf, milestoneBrief, WORK, WT, dirFor, sessionFor, terminalArgs, projectSlug, transcriptPath, readTranscript, history, tasksOf, worktreeFor, runMilestone, mergeMilestone, pruneWorktrees, milestoneState, branchFor, wtName };
+module.exports = { targetTasks, unstepped, targetOf, milestoneBrief, WORK, WT, dirFor, sessionFor, terminalArgs, projectSlug, transcriptPath, readTranscript, history, tasksOf, worktreeFor, runMilestone, mergeMilestone, pruneWorktrees, milestoneState, branchFor, wtName };

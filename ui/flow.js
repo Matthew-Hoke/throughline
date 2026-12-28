@@ -484,8 +484,18 @@ window.TLFlow = function createFlow(api) {
     if (passed) return `<span class="fl-run can-merge" data-merge="${esc(id)}" role="button" title="${passed} branch${passed === 1 ? '' : 'es'} passed: merge in order">${I.svg('done')} Merge ${passed}</span>`;
     return `<span class="fl-run running${failed ? ' has-fail' : ''}" data-run="${esc(id)}" role="button" title="${pending} running · ${merged} merged${failed ? ` · ${failed} failed` : ''} · click to send again">${pending ? `${pending} running` : merged ? `${merged} merged` : `${failed} failed`}</span>`;
   }
-  async function runTarget(id) {
+  async function runTarget(id, { stepsWritten = false } = {}) {
     try {
+      const need = stepsWritten ? [] : await call('milestone.unstepped', { id });
+      if (need.length) {
+        const ok = await new Promise(res => api.dialog(`<h3>Write the steps first</h3><p>${need.length} task${need.length === 1 ? ' has' : 's have'} no steps yet: ${esc(need.join(', '))}. Claude writes them one task at a time (a few minutes and about $1–2 each), then this milestone runs.</p><div class="btns"><button class="btn ghost" type="submit" value="no">Not now</button><button class="btn primary" type="submit" value="yes">Write steps, then run</button></div>`, (f, v) => { res(v === 'yes'); }));
+        if (!ok) return;
+        S.auto = await call('auto.start', { ids: need });
+        S.ui.runAfterSteps = id;
+        if (api.checkAuto) api.checkAuto();
+        toast(`Writing steps for ${need.length} task${need.length === 1 ? '' : 's'}. The milestone runs when they are in.`);
+        return;
+      }
       const r = await call('milestone.run', { id });
       const n = r.tasks.reduce((k, t) => k + t.drafts.length, 0);
       toast(n ? `${n} draft${n === 1 ? '' : 's'} written for ${r.tasks.length} task${r.tasks.length === 1 ? '' : 's'} (${r.merge.length} in their own branches). Opening MTOS to send them.` : 'Nothing to run: no open task here has steps yet. Plan the steps first.');
@@ -1044,5 +1054,5 @@ window.TLFlow = function createFlow(api) {
     if (cam.auto) fit(false);
   });
 
-  return { render, mount, fit, steps: stepsView, updateAuto, updatePets, order: () => workOrder(plan()), leads: () => leadsOf(plan()), kindColor, fmt, fmtH };
+  return { render, mount, fit, steps: stepsView, updateAuto, updatePets, runTarget, order: () => workOrder(plan()), leads: () => leadsOf(plan()), kindColor, fmt, fmtH };
 };
