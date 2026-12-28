@@ -288,7 +288,7 @@ window.TLSteps = function createSteps(api) {
       <span class="sc-l"><b class="sc-num">${o.label[s.id]}</b>${I.status(s.status)}</span>
       <span class="sc-body">
         <span class="sc-name">${esc(s.name)}</span>
-        <span class="sc-meta"><span class="sc-lang"><i></i>${esc(s.lang || 'Other')}</span><span class="sc-lines">${lines}${bar}</span>${s.agent || s.skill ? `<span class="sc-who">${s.agent ? esc(s.agent) : ''}${s.agent && s.skill ? ' · ' : ''}${s.skill ? esc(s.skill) : ''}</span>` : ''}${pending ? `<span class="sc-ask">${pending} asked</span>` : ''}${s.held ? `<span class="sc-ask sc-hold" title="Its prompt is written when that result is in">waits on ${esc((s.waitsOn || []).join(', '))}</span>` : ''}${s.result && s.result.met === false ? '<span class="sc-ask sc-miss" title="Its done-when was not met">not met</span>' : ''}${agentOn(t, s)}</span>
+        <span class="sc-meta"><span class="sc-lang"><i></i>${esc(s.lang || 'Other')}</span><span class="sc-lines">${lines}${bar}</span>${s.agent || s.skill ? `<span class="sc-who">${s.agent ? esc(s.agent) : ''}${s.agent && s.skill ? ' · ' : ''}${s.skill ? esc(s.skill) : ''}</span>` : ''}${pending ? `<span class="sc-ask">${pending} asked</span>` : ''}${s.held ? `<span class="sc-ask sc-hold" title="Its prompt is written when that result is in">waits on ${esc((s.waitsOn || []).join(', '))}</span>` : ''}${s.result && s.result.met === false ? '<span class="sc-ask sc-miss" title="Its done-when was not met">not met</span>' : ''}${agentOn(task(), s)}</span>
       </span>
       <span class="sc-why" title="Expand for why">${o.next === s.id ? '<i class="sc-nx">NEXT</i>' : ''}${I.svg('why')}</span>
     </button>`;
