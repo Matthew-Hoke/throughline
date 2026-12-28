@@ -463,6 +463,7 @@ window.TLFlow = function createFlow(api) {
       <span class="fs-name">${esc(t.name)}</span>
       ${small ? '' : `<span class="fs-meta">${meta}${time ? ` · ${time}` : ''} · ${esc(dueLabel(t))}</span>`}
       ${t.subtasks && !small ? `<span class="fs-steps" aria-hidden="true">${t.subtasks.map(x => `<i class="${x.status}"></i>`).join('')}</span>` : ''}
+      ${agentsChip(t.id)}
       ${stamp}
     </button>`;
   }
@@ -476,6 +477,21 @@ window.TLFlow = function createFlow(api) {
   // the run of a milestone or stage: every open task's steps go to sub-agents, each in its own
   // worktree; the badge shows the run's state and turns into Merge when branches have passed
   let RUNS = {};
+  let AGENTS = {};
+  function agentsChip(taskId) {
+    const a = AGENTS[taskId];
+    if (!a || !a.drafts.length) return '';
+    const c = a.counts;
+    const live = (c.sent || 0) + (c.running || 0);
+    const bits = [];
+    if (c.running) bits.push(`${c.running} working`); else if (c.sent) bits.push(`${c.sent} sent`);
+    if (c.passed) bits.push(`${c.passed} passed`);
+    if (c.merged) bits.push(`${c.merged} merged`);
+    const bad = (c.failed || 0) + (c.stopped || 0) + (c.rejected || 0) + (c.denied || 0);
+    if (bad) bits.push(`${bad} failed`);
+    const title = a.drafts.map(d => `${d.step}: ${d.status}${d.said ? ` · ${d.said}` : ''}`).join('\n');
+    return `<span class="fs-agents${live ? ' live' : ''}${bad ? ' bad' : ''}" title="${esc(title)}"><i></i>${a.drafts.length} agent${a.drafts.length === 1 ? '' : 's'} · ${esc(bits.join(' · '))}</span>`;
+  }
   function runBtn(id, open) {
     if (!open) return '';
     const st = RUNS[id];
@@ -500,15 +516,22 @@ window.TLFlow = function createFlow(api) {
       const n = r.tasks.reduce((k, t) => k + t.drafts.length, 0);
       toast(n ? `${n} draft${n === 1 ? '' : 's'} written for ${r.tasks.length} task${r.tasks.length === 1 ? '' : 's'} (${r.merge.length} in their own branches). Opening MTOS to send them.` : 'Nothing to run: no open task here has steps yet. Plan the steps first.');
       if (n) await call('host.mtos', {});
-      RUNS = await call('milestone.states');
+      RUNS = await call('milestone.states'); AGENTS = await call('agents.state');
       render();
     } catch (e) { fail(e); }
   }
   async function mergeTarget(id) {
     try {
       const r = await call('milestone.merge', { id });
-      toast(r.stopped ? `Merged ${r.merged.length}; stopped at ${r.stopped.branch}: ${r.stopped.why}. Fix it in the branch, then Merge again.` : r.merged.length ? `Merged ${r.merged.length} branch${r.merged.length === 1 ? '' : 'es'}. Steps that passed are done on the board.` : 'Nothing to merge yet.');
-      RUNS = await call('milestone.states');
+      if (r.stopped) {
+        const st = r.stopped;
+        api.dialog(`<h3>Merge stopped at ${esc(st.branch)}</h3><p class="mut">${esc(st.why)}</p>
+          ${st.resolver ? `<p>A resolver draft <code>${esc(st.resolver.draft)}</code> was written for MTOS: a sub-agent fixes the conflict in the branch's own worktree${st.resolver.conflicts.length ? ` (${esc(st.resolver.conflicts.join(', '))})` : ''}, then Merge again is clean.</p>` : '<p>No resolver draft could be written; fix it by hand in the worktree.</p>'}
+          <div class="btns"><button class="btn ghost" type="submit" value="no">Close</button><button class="btn" type="submit" value="term">Open the worktree in a terminal</button>${st.resolver ? '<button class="btn primary" type="submit" value="mtos">Send the resolver from MTOS</button>' : ''}</div>`,
+          async (f, v) => { if (v === 'term') await call('host.terminal', { dir: st.folder, shell: true }); else if (v === 'mtos') await call('host.mtos', {}); });
+        if (r.merged.length) toast(`Merged ${r.merged.length} before the stop.`);
+      } else toast(r.merged.length ? `Merged ${r.merged.length} branch${r.merged.length === 1 ? '' : 'es'}. Steps that passed are done on the board.` : 'Nothing to merge yet.');
+      RUNS = await call('milestone.states'); AGENTS = await call('agents.state');
       await reload();
     } catch (e) { fail(e); }
   }
@@ -756,7 +779,8 @@ window.TLFlow = function createFlow(api) {
     const p = plan(), M = metrics();
     ORDER = workOrder(p);
     LEAD = leadsOf(p);
-    if (!RUNS.__asked) { RUNS.__asked = true; call('milestone.states').then(r => { RUNS = Object.assign({ __asked: true }, r); if (Object.keys(r).length) render(); }).catch(() => {}); }
+    if (RUNS.__asked && !RUNS.__busy) { RUNS.__busy = true; call('agents.state').then(a => { const was = JSON.stringify(AGENTS); AGENTS = a || {}; RUNS.__busy = false; if (JSON.stringify(AGENTS) !== was) render(); }).catch(() => { RUNS.__busy = false; }); }
+    if (!RUNS.__asked) { RUNS.__asked = true; Promise.all([call('milestone.states'), call('agents.state')]).then(([r, a]) => { RUNS = Object.assign({ __asked: true }, r); AGENTS = a || {}; if (Object.keys(r).length || Object.keys(AGENTS).length) render(); }).catch(() => {}); }
     const w = box.clientWidth || window.innerWidth;
     const h = box.clientHeight || window.innerHeight - 50;
     if (p.layout === 'pipeline') {
@@ -1054,5 +1078,5 @@ window.TLFlow = function createFlow(api) {
     if (cam.auto) fit(false);
   });
 
-  return { render, mount, fit, steps: stepsView, updateAuto, updatePets, runTarget, order: () => workOrder(plan()), leads: () => leadsOf(plan()), kindColor, fmt, fmtH };
+  return { render, mount, fit, steps: stepsView, updateAuto, updatePets, runTarget, agents: () => AGENTS, order: () => workOrder(plan()), leads: () => leadsOf(plan()), kindColor, fmt, fmtH };
 };

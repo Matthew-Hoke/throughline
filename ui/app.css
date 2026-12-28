@@ -1137,3 +1137,19 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 .hs-at { grid-column: 1; font: 500 11px/1 var(--ui); color: var(--muted); }
 .hs-text { grid-column: 2; grid-row: 1 / span 2; font: 400 13px/1.45 var(--body); color: #D5D8DF; min-width: 0; overflow-wrap: anywhere; }
 .hs-text code { font: 500 12px/1.4 var(--mono); color: var(--muted); }
+
+/* ---- who is on what: the agents on a card and on a step */
+.fs-agents { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; padding: 2px 7px; border-radius: 999px; font: 600 10px/1.3 var(--ui); color: var(--fg); background: #15181E; border: 1px solid var(--line-hi); white-space: nowrap; }
+.fs-agents > i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.fs-agents.live > i { background: var(--accent-text); animation: fs-pulse 1.4s ease-in-out infinite; }
+.fs-agents.bad > i { background: var(--bad); }
+@keyframes fs-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .fs-agents.live > i { animation: none; } }
+.lod-far .fs-agents { display: none; }
+.sc-agent { display: inline-flex; align-items: center; gap: 5px; padding: 1px 6px; border-radius: 999px; font: 600 10px/1.4 var(--ui); color: var(--muted); border: 1px solid #2D2F35; }
+.sc-agent > i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.sc-agent.st-running > i, .sc-agent.st-sent > i { background: var(--accent-text); }
+.sc-agent.st-running { color: var(--accent-text); border-color: var(--accent); }
+.sc-agent.st-passed > i, .sc-agent.st-merged > i { background: var(--ok); }
+.sc-agent.st-failed > i, .sc-agent.st-stopped > i, .sc-agent.st-rejected > i, .sc-agent.st-denied > i { background: var(--bad); }
+.hs-log { margin: 0; font: 400 11.5px/1.4 var(--mono); color: #B9BCC4; white-space: pre-wrap; max-height: 220px; overflow: auto; background: #111318; padding: 8px; border-radius: 6px; }

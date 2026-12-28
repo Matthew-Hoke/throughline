@@ -1221,7 +1221,7 @@
   // the Flow view (ui/flow.js) gets the helpers it shares with the board
   const flow = window.TLFlow ? window.TLFlow({
     S, call, esc, md, trunc, mix, LABEL, MARK, days, stepShort, stepName, hasSteps, unitWord, fdate,
-    toast, fail, reload: () => load(), saveUi, refill, openAttr, fileRow, checkAuto,
+    toast, fail, reload: () => load(), saveUi, refill, openAttr, fileRow, checkAuto, flowAgents: () => (flow ? flow.agents() : {}),
     dialog, head, taskPicks, checked, val,
   }) : null;
 

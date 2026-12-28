@@ -265,4 +265,4 @@ function importResults(root, plan, { record, setResult, now = () => new Date().t
   return done;
 }
 
-module.exports = { DRAFTS, RESULTS, DIR, MAX_NAME, MAX_TASK, isDecision, isReadOnly, draftName, ownsOf, taskText, draftFor, planRun, brief, decisionFor, writeRun, decisions, answerDecision, readResults, importResults, readIndex };
+module.exports = { DRAFTS, RESULTS, DIR, MAX_NAME, MAX_TASK, writeIndex, isDecision, isReadOnly, draftName, ownsOf, taskText, draftFor, planRun, brief, decisionFor, writeRun, decisions, answerDecision, readResults, importResults, readIndex };

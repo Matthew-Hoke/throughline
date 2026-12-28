@@ -530,6 +530,8 @@ function createService({ root, settings = () => ({}) }) {
     'work.sync': () => MI.sync(root, P.load(root)),
     'work.folder': ({ taskId }) => { const p = P.load(root); const t = needTask(p, taskId); return { dir: path.relative(root, MI.taskDir(root, p, t)) }; },
     'milestone.run': ({ id, model }) => WB.runMilestone(root, P.load(root), id, model ? { model } : {}),
+    'agents.state': () => WB.agents(root),
+    'agents.log': ({ name }) => WB.paneLog(root, name),
     'milestone.unstepped': ({ id }) => WB.unstepped(P.load(root), id),
     'milestone.state': ({ id }) => WB.milestoneState(root, String(id).replace(/^day:/, 'day-')),
     'milestone.merge': ({ id }) => { const r = WB.mergeMilestone(root, String(id).replace(/^day:/, 'day-')); importIfNew(); return r; },

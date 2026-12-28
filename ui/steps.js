@@ -288,7 +288,7 @@ window.TLSteps = function createSteps(api) {
       <span class="sc-l"><b class="sc-num">${o.label[s.id]}</b>${I.status(s.status)}</span>
       <span class="sc-body">
         <span class="sc-name">${esc(s.name)}</span>
-        <span class="sc-meta"><span class="sc-lang"><i></i>${esc(s.lang || 'Other')}</span><span class="sc-lines">${lines}${bar}</span>${s.agent || s.skill ? `<span class="sc-who">${s.agent ? esc(s.agent) : ''}${s.agent && s.skill ? ' · ' : ''}${s.skill ? esc(s.skill) : ''}</span>` : ''}${pending ? `<span class="sc-ask">${pending} asked</span>` : ''}${s.held ? `<span class="sc-ask sc-hold" title="Its prompt is written when that result is in">waits on ${esc((s.waitsOn || []).join(', '))}</span>` : ''}${s.result && s.result.met === false ? '<span class="sc-ask sc-miss" title="Its done-when was not met">not met</span>' : ''}</span>
+        <span class="sc-meta"><span class="sc-lang"><i></i>${esc(s.lang || 'Other')}</span><span class="sc-lines">${lines}${bar}</span>${s.agent || s.skill ? `<span class="sc-who">${s.agent ? esc(s.agent) : ''}${s.agent && s.skill ? ' · ' : ''}${s.skill ? esc(s.skill) : ''}</span>` : ''}${pending ? `<span class="sc-ask">${pending} asked</span>` : ''}${s.held ? `<span class="sc-ask sc-hold" title="Its prompt is written when that result is in">waits on ${esc((s.waitsOn || []).join(', '))}</span>` : ''}${s.result && s.result.met === false ? '<span class="sc-ask sc-miss" title="Its done-when was not met">not met</span>' : ''}${agentOn(t, s)}</span>
       </span>
       <span class="sc-why" title="Expand for why">${o.next === s.id ? '<i class="sc-nx">NEXT</i>' : ''}${I.svg('why')}</span>
     </button>`;
@@ -381,7 +381,7 @@ window.TLSteps = function createSteps(api) {
     const h = HIST.data;
     if (!h) return '<div class="ov"><p class="mut">Reading the thread…</p></div>';
     const when = at => (at ? new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
-    const rows = h.entries.map(e => `<li class="hs-${e.kind}${e.thread === 'owner' ? ' hs-own' : ''}"><span class="hs-who">${esc(e.who)}</span><span class="hs-at">${esc(when(e.at))}</span><span class="hs-text">${e.kind === 'tool' ? `<code>${esc(e.text)}</code>` : md(e.text)}</span></li>`).join('');
+    const rows = h.entries.map(e => `<li class="hs-${e.kind}${e.thread === 'owner' ? ' hs-own' : ''}"><span class="hs-who">${esc(e.who)}</span><span class="hs-at">${esc(when(e.at))}</span><span class="hs-text">${e.kind === 'tool' ? `<code>${esc(e.text)}</code>` : e.kind === 'log' ? `<pre class="hs-log">${esc(e.text)}</pre>` : md(e.text)}</span></li>`).join('');
     return `<div class="ov hist">
       <p class="mut small">${h.session ? `Thread <code>${esc(h.session.slice(0, 8))}…</code> · opened ${h.runs} time${h.runs === 1 ? '' : 's'} from this task` : 'No thread yet: Insert prompt into terminal starts one.'}${h.entries.length ? ` · ${h.entries.length} entries` : ''}</p>
       ${h.entries.length ? `<ul class="hs-list">${rows}</ul>` : '<p class="mut">Nothing yet. The owner thread and the sub-agent results show here as they happen.</p>'}
@@ -395,6 +395,14 @@ window.TLSteps = function createSteps(api) {
     if (V.id === t.id && V.tab.task === 'history') redrawBody();
   }
 
+  // the sub-agent on a step, from the flow's agents map
+  function agentOn(t, s) {
+    const a = api.flowAgents ? api.flowAgents()[t.id] : null;
+    const d = a && a.drafts.filter(x => x.step === s.id).pop();
+    if (!d) return '';
+    const label = { sent: 'agent sent', running: 'agent working', passed: 'agent passed', merged: 'merged', failed: 'agent failed', stopped: 'agent stopped', rejected: 'rejected', denied: 'denied', gone: '' }[d.status] || d.status;
+    return label ? `<span class="sc-agent st-${d.status}" title="${esc(d.name)}${d.branch ? ` · ${d.branch}` : ''}${d.said ? `\n${d.said}` : ''}"><i></i>${label}</span>` : '';
+  }
   function taskOverview(t) {
     const est = t.estimate || {};
     return `<div class="ov">
