@@ -162,6 +162,21 @@ const TOOLS = [
     },
   },
   {
+    name: 'throughline_run_milestone',
+    description: "Run a milestone (or a stage, as day:<n>): every open task's steps become sub-agent drafts for MTOS, each editing draft in its own git worktree and branch so no two agents write the same file. Returns the drafts, the merge order and the Proctor brief. Nothing is sent: only the owner sends from MTOS.",
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'A milestone id (m2) or a stage as day:3.' } }, required: ['id'], additionalProperties: false },
+  },
+  {
+    name: 'throughline_merge_milestone',
+    description: 'Merge the branches of a milestone run whose results passed, in the run order; stops at the first conflict and says which branch. Passed steps are marked done on the board.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
+  },
+  {
+    name: 'throughline_task_history',
+    description: "What happened on a task: the owner's own Claude Code thread for it (one session per task) and what each sub-agent said and changed, in time order.",
+    inputSchema: { type: 'object', properties: { task: { type: 'string' } }, required: ['task'], additionalProperties: false },
+  },
+  {
     name: 'throughline_set_status',
     description: "Update the board's headline: today's day number and state, the latest-news paragraph, and the list of things waiting on the owner.",
     inputSchema: {
@@ -381,6 +396,12 @@ async function callTool(name, a = {}) {
     case 'throughline_set_status': {
       await svc.handle('status.update', a);
       return 'Board headline updated.';
+    }
+    case 'throughline_run_milestone': return JSON.stringify(await svc.handle('milestone.run', { id: a.id }), null, 1);
+    case 'throughline_merge_milestone': return JSON.stringify(await svc.handle('milestone.merge', { id: a.id }), null, 1);
+    case 'throughline_task_history': {
+      const h = await svc.handle('work.history', { taskId: a.task });
+      return [`Thread ${h.session || '(none)'} · ${h.runs} runs`, ...h.entries.map(e => `[${e.at || ''}] ${e.who} (${e.kind}): ${e.text}`)].join('\n');
     }
     default: throw new Error(`Unknown tool ${name}`);
   }

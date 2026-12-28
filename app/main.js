@@ -129,13 +129,15 @@ async function hostRequest(method, params) {
     case 'host.terminal': {
       // Windows Terminal when it is there, else a plain console; Claude Code starts in the project folder
       if (params && params.brief) clipboard.writeText(params.brief);
+      // the task's own thread: `claude --session-id <id>` the first time, `--resume <id>` after
+      const claudeCmd = ['claude', ...((params && Array.isArray(params.args)) ? params.args.filter(x => /^[\w-]+$/.test(x)) : [])].join(' ');
       const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ELECTRON_|CHROME_)/i.test(k)));
       const start = (cmd, args) => { const ch = spawn(cmd, args, { cwd: root, detached: true, stdio: 'ignore', env, windowsHide: false }); ch.on('error', () => {}); ch.unref(); };
       if (process.platform === 'win32') {
-        try { execFileSync('where', ['wt'], { stdio: 'ignore', windowsHide: true }); start('wt.exe', ['-d', root, 'cmd', '/k', 'claude']); return { ok: true, via: 'wt', noMtos: !!(params && params.noMtos) }; } catch { /* no Windows Terminal */ }
-        start('cmd.exe', ['/c', 'start', 'Claude Code', '/d', root, 'cmd', '/k', 'claude']); return { ok: true, via: 'cmd', noMtos: !!(params && params.noMtos) };
+        try { execFileSync('where', ['wt'], { stdio: 'ignore', windowsHide: true }); start('wt.exe', ['-d', root, 'cmd', '/k', claudeCmd]); return { ok: true, via: 'wt', noMtos: !!(params && params.noMtos) }; } catch { /* no Windows Terminal */ }
+        start('cmd.exe', ['/c', 'start', 'Claude Code', '/d', root, 'cmd', '/k', claudeCmd]); return { ok: true, via: 'cmd', noMtos: !!(params && params.noMtos) };
       }
-      start('x-terminal-emulator', ['-e', 'claude']); return { ok: true, via: 'x' };
+      start('x-terminal-emulator', ['-e', claudeCmd]); return { ok: true, via: 'x' };
     }
     case 'host.importTracker': {
       const r = await dialog.showOpenDialog(win, { title: 'Choose a tracker page', properties: ['openFile'], filters: [{ name: 'Tracker page', extensions: ['html', 'htm'] }] });

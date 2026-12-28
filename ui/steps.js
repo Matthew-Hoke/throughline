@@ -358,19 +358,41 @@ window.TLSteps = function createSteps(api) {
       ${s ? stepHead(t, s) : taskHead(t)}
       <div class="f-body">
         ${s ? tabs('step', [['why', 'why', 'Why and prompt'], ['code', 'code', 'Code'], ['change', 'pen', 'Changes you want']])
-          : tabs('task', [['overview', 'steps', 'Overview'], ['code', 'code', 'Code'], ['plan', 'sparkle', stepsOf(t).length ? 'Re-plan steps' : 'Plan the steps']])}
+          : tabs('task', [['overview', 'steps', 'Overview'], ['code', 'code', 'Code'], ['history', 'forward', 'History'], ['plan', 'sparkle', stepsOf(t).length ? 'Re-plan steps' : 'Plan the steps']])}
         <div class="tab-body">${bodyHtml(t, s)}</div>
       </div>
     </section>`;
   }
   const bodyHtml = (t, s) => (s
     ? (V.tab.step === 'code' ? stepCode(t, s) : V.tab.step === 'change' ? stepChange(t, s) : stepWhy(t, s))
-    : (V.tab.task === 'code' ? taskCode(t) : V.tab.task === 'plan' ? taskPlan(t) : taskOverview(t)));
+    : (V.tab.task === 'code' ? taskCode(t) : V.tab.task === 'plan' ? taskPlan(t) : V.tab.task === 'history' ? taskHistory(t) : taskOverview(t)));
 
   function taskHead(t) {
     return `<div class="f-head">
       <span class="f-kick">${I.status(t.status)} The task · ${esc(LABEL[t.status])}</span>
     </div>`;
+  }
+
+  // what happened on the task: the owner's own Claude Code thread (one session per task, resumed each
+  // time) and what each sub-agent said and changed, in time order
+  const HIST = { task: null, data: null, busy: false };
+  function taskHistory(t) {
+    if (HIST.task !== t.id || (!HIST.data && !HIST.busy)) { HIST.task = t.id; HIST.data = null; loadHistory(t); }
+    const h = HIST.data;
+    if (!h) return '<div class="ov"><p class="mut">Reading the thread…</p></div>';
+    const when = at => (at ? new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+    const rows = h.entries.map(e => `<li class="hs-${e.kind}${e.thread === 'owner' ? ' hs-own' : ''}"><span class="hs-who">${esc(e.who)}</span><span class="hs-at">${esc(when(e.at))}</span><span class="hs-text">${e.kind === 'tool' ? `<code>${esc(e.text)}</code>` : md(e.text)}</span></li>`).join('');
+    return `<div class="ov hist">
+      <p class="mut small">${h.session ? `Thread <code>${esc(h.session.slice(0, 8))}…</code> · opened ${h.runs} time${h.runs === 1 ? '' : 's'} from this task` : 'No thread yet: Insert prompt into terminal starts one.'}${h.entries.length ? ` · ${h.entries.length} entries` : ''}</p>
+      ${h.entries.length ? `<ul class="hs-list">${rows}</ul>` : '<p class="mut">Nothing yet. The owner thread and the sub-agent results show here as they happen.</p>'}
+      <div class="btns"><button class="btn sm" data-st="hist-refresh">Refresh</button></div>
+    </div>`;
+  }
+  async function loadHistory(t) {
+    HIST.busy = true;
+    try { HIST.data = await call('work.history', { taskId: t.id }); } catch (e) { HIST.data = { session: null, runs: 0, entries: [{ who: 'board', kind: 'failed', text: e.message || String(e) }] }; }
+    HIST.busy = false;
+    if (V.id === t.id && V.tab.task === 'history') redrawBody();
   }
 
   function taskOverview(t) {
@@ -1053,13 +1075,19 @@ window.TLSteps = function createSteps(api) {
         case 'type': V.type = V.type === b.dataset.type ? null : b.dataset.type; render(); break;
         case 'desel': V.sel = null; V.view = null; render(); animateSwap(); break;
         case 'pick': pick(b.dataset.step); break;
-        case 'to-terminal': await call('host.terminal', { brief: briefOf(t) }); toast(`Terminal opened with Claude Code. The brief for ${t.id} is in your clipboard: paste it to start.`); break;
+        case 'to-terminal': {
+          const w = await call('work.terminal', { taskId: t.id });
+          await call('host.terminal', { brief: briefOf(t), args: w.args });
+          toast(w.first ? `Terminal opened: a new Claude Code thread for ${t.id}. The brief is in your clipboard: paste it to start.` : `Terminal opened on ${t.id}'s own thread (run ${w.args[1].slice(0, 8)}…, resumed). The brief is in your clipboard.`);
+          break;
+        }
         case 'to-mtos': {
           const w = await call('mtos.send', { taskId: t.id });
           const r = await call('host.mtos', { brief: briefOf(t) });
           toast(r && r.via === 'mtos' ? `${(w.drafts || []).length || 'The'} draft(s) written to .agent-terminal/drafts; MTOS is opening on this project.` : `Drafts written to .agent-terminal/drafts. MTOS was not found (set "mtos" to its program in the config), so a terminal opened instead with the brief in your clipboard.`);
           break;
         }
+        case 'hist-refresh': HIST.data = null; loadHistory(t); redrawBody(); break;
         case 'hp-kind': H.kind = b.dataset.kind; H.items = null; if (H.mode !== 'inst') await helpLoad(t); else redrawBody(); break;
         case 'hp-mode': H.mode = b.dataset.mode; H.items = null; if (H.mode === 'rec' || (H.mode === 'search' && H.q)) await helpLoad(t); else if (H.mode === 'inst' && !H.inst) await helpLoad(t); else redrawBody(); break;
         case 'hp-open': e.preventDefault(); await call('host.openUrl', { url: b.dataset.url }); break;
