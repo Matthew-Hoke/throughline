@@ -16,7 +16,7 @@ const { createService } = require('../core/service');
 test('end to end: run, fake MTOS, import, agents, merge', async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tl-e2e-'));
   const g = (a, cwd = d) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim();
-  g(['init', '-q', '-b', 'main']); g(['config', 'user.email', 't@t']); g(['config', 'user.name', 't']);
+  g(['init', '-q', '-b', 'main']); g(['config', 'user.email', 't@t']); g(['config', 'user.name', 't']); g(['config', 'core.autocrlf', 'false']);
   fs.mkdirSync(path.join(d, 'src')); fs.writeFileSync(path.join(d, 'src', 'a.js'), 'a\n'); fs.writeFileSync(path.join(d, 'src', 'b.js'), 'b\n');
   g(['add', '.']); g(['commit', '-qm', 'init']);
   P.init(d, { title: 'E2E', days: 3 });

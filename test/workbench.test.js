@@ -48,7 +48,8 @@ test('the transcript is read into a log of what was said and which tools ran', (
 test('a milestone run writes every open task\'s drafts, each editing draft in its own worktree, and merges passed ones in order', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tl-wb-'));
   const g = a => execFileSync('git', a, { cwd: d, stdio: 'pipe' });
-  g(['init', '-q', '-b', 'main']); g(['config', 'user.email', 't@t']); g(['config', 'user.name', 't']);
+  // autocrlf off: Git for Windows turns it on system-wide, and a merge would then write \r\n
+  g(['init', '-q', '-b', 'main']); g(['config', 'user.email', 't@t']); g(['config', 'user.name', 't']); g(['config', 'core.autocrlf', 'false']);
   fs.mkdirSync(path.join(d, 'src')); fs.writeFileSync(path.join(d, 'src', 'shell.js'), '1\n'); g(['add', '.']); g(['commit', '-qm', 'init']);
   const p = plan();
   const run = W.runMilestone(d, p, 'm1');
@@ -74,7 +75,7 @@ test('a milestone run writes every open task\'s drafts, each editing draft in it
 test('steps that share a file run in one branch per task; a conflict writes a resolver draft in the branch worktree', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tl-wb-'));
   const g = (a, cwd = d) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim();
-  g(['init', '-q', '-b', 'main']); g(['config', 'user.email', 't@t']); g(['config', 'user.name', 't']);
+  g(['init', '-q', '-b', 'main']); g(['config', 'user.email', 't@t']); g(['config', 'user.name', 't']); g(['config', 'core.autocrlf', 'false']);
   fs.mkdirSync(path.join(d, 'src')); fs.writeFileSync(path.join(d, 'src', 'a.js'), 'base\n'); fs.mkdirSync(path.join(d, 'node_modules')); g(['add', '.']); g(['commit', '-qm', 'init']);
   const p = { title: 'P', milestones: [{ id: 'm1', name: 'One' }], tasks: [
     { id: 'T-1', name: 'Shared', feeds: 'm1', status: 'todo', subtasks: [

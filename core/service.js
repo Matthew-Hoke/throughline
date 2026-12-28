@@ -737,7 +737,8 @@ function createService({ root, settings = () => ({}) }) {
       const plan = P.load(root);
       const step = needStep(needTask(plan, taskId), stepId);
       const dir = (await top(plan)) || repoDir(plan);
-      const files = await trackedFiles(dir);
+      // not the board's own folder: .throughline/work holds copies of the same files under the same names
+      const files = (await trackedFiles(dir)).filter(f => !f.startsWith('.throughline/'));
       const find = name => {
         const n = String(name).replace(/\\/g, '/');
         if (n.includes('/') && fs.existsSync(path.join(dir, n))) return n;
