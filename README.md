@@ -46,6 +46,10 @@ All the pictures show "Pocket Pantry", a made-up demo project (see [Try the demo
 
 ![The Pipeline layout: milestones down the page, kinds of work across, with the open milestone at full size](docs/screenshots/pipeline.png)
 
+**A task's own page.** The Overview tab shows what the task is for, when it is done and the next step. **Insert prompt into terminal** opens Claude Code on the task, and every later click resumes the same conversation; the History tab shows that conversation and what each sub-agent reported. **Task folder** opens the task's brief, steps and file copies in Explorer.
+
+![The task page: the steps on the left, and the Overview tab with the done-when line, the next step and the Insert prompt, Task folder and Send to MTOS buttons](docs/screenshots/task.png)
+
 **A task opened into its steps.** Each step shows its language, the agent that does it, its lines, and its prompt. Steps that don't wait on each other sit side by side.
 
 ![The task view: a vertical timeline of steps beside the opened step's prompt](docs/screenshots/task-steps.png)
