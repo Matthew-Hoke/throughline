@@ -41,12 +41,114 @@ function findCli(custom) {
   return cachedPath;
 }
 
+// ------------------------------------------------------------------ the other engine: Codex
+// settings.engine 'codex' sends every call through OpenAI's Codex CLI (`codex exec`) instead of
+// `claude -p`, with the login Codex already has. Each call is read-only, like Claude's:
+//   --sandbox read-only        Codex may look at the project, never change it
+//   --ephemeral                nothing is saved as a resumable session
+//   --skip-git-repo-check      a project folder need not be a git repo
+//   --json                     events on stdout (token counts, errors)
+//   -o <file>                  the answer itself, as plain text
+// Codex has no flag for a system prompt, so the short one goes at the top of the request.
+// It reports tokens, not dollars: `cost` is undefined for a Codex call.
+const engineOf = settings => (settings && settings.engine === 'codex' ? 'codex' : 'claude');
+
+let cachedCodex;
+function findCodex(custom) {
+  if (custom && fs.existsSync(custom)) return custom;
+  if (cachedCodex !== undefined) return cachedCodex;
+  const path = require('path');
+  try {
+    const cmd = process.platform === 'win32' ? 'where' : 'which';
+    const out = execFileSync(cmd, ['codex'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    const lines = out.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    cachedCodex = lines.find(l => /\.exe$/i.test(l)) || null;
+    if (!cachedCodex && process.platform === 'win32') {
+      // npm puts a .cmd shim on PATH, which Node will not start without a shell: use the program behind it
+      const triple = process.arch === 'arm64' ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc';
+      const pkg = process.arch === 'arm64' ? 'codex-win32-arm64' : 'codex-win32-x64';
+      for (const l of lines) {
+        const base = path.join(path.dirname(l), 'node_modules', '@openai', 'codex');
+        const exe = [path.join(base, 'node_modules', '@openai', pkg), path.join(base, '..', pkg), base]
+          .map(d => path.join(d, 'vendor', triple, 'bin', 'codex.exe')).find(f => fs.existsSync(f));
+        if (exe) { cachedCodex = exe; break; }
+      }
+    } else if (!cachedCodex) cachedCodex = lines[0] || null;
+  } catch { cachedCodex = null; }
+  return cachedCodex;
+}
+
+function codexArgs({ settings = {}, cwd, outFile } = {}) {
+  const args = ['exec', '--sandbox', 'read-only', '--ephemeral', '--skip-git-repo-check', '--json'];
+  if (cwd) args.push('-C', cwd);
+  if (outFile) args.push('-o', outFile);
+  if (settings.codexModel) args.push('-m', settings.codexModel);
+  return args;
+}
+
+// What `codex exec --json` printed: one JSON event per line. Read loosely, since the event names have
+// changed between Codex versions: any agent message is a candidate answer, any error is kept.
+function readCodexEvents(out) {
+  const r = { text: '', error: '', usage: undefined, model: '' };
+  for (const line of String(out).split(/\r?\n/)) {
+    if (!line.trim().startsWith('{')) continue;
+    let e;
+    try { e = JSON.parse(line); } catch { continue; }
+    const item = e.item || e.msg || {};
+    const type = String(e.type || item.type || '');
+    if (/agent_message/.test(String(item.type || '')) && /completed|^agent_message$/.test(type)) r.text = String(item.text || item.message || r.text);
+    if (e.usage || item.usage) r.usage = e.usage || item.usage;
+    if (e.model || item.model) r.model = String(e.model || item.model);
+    if (/error|failed/.test(type)) r.error = String((e.error && (e.error.message || e.error)) || e.message || item.message || r.error || 'Codex returned an error');
+  }
+  return r;
+}
+
+function runCodex({ cwd, prompt, settings = {}, timeoutMs = 240000, tools, system = SYSTEM }) {
+  const st = status(settings);
+  if (!st.available) return Promise.reject(new Error(st.reason));
+  const os = require('os'), path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'throughline-codex-'));
+  const outFile = path.join(dir, 'answer.txt');
+  const tidy = () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* temp folder */ } };
+  // Codex words its own tools differently, so the Claude tool names come out of the short prompt
+  const sys = String(tools === '' ? SYSTEM_NO_TOOLS : system).replace('with Read, Grep and Glob', 'with your read-only tools');
+  const t0 = Date.now();
+  return new Promise((resolve, reject) => {
+    let child;
+    try { child = spawn(st.cli, codexArgs({ settings, cwd, outFile }), { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); } catch (e) { tidy(); return reject(e); }
+    let out = '', err = '';
+    const timer = setTimeout(() => { child.kill(); tidy(); reject(new Error('Codex took too long and was stopped.')); }, timeoutMs);
+    child.stdout.on('data', d => { out += d; });
+    child.stderr.on('data', d => { err += d; });
+    child.on('error', e => { clearTimeout(timer); tidy(); reject(e); });
+    child.on('close', code => {
+      clearTimeout(timer);
+      const ev = readCodexEvents(out);
+      let text = '';
+      try { text = fs.readFileSync(outFile, 'utf8'); } catch { /* no answer file: use the events */ }
+      tidy();
+      text = (text.trim() ? text : ev.text) || '';
+      if (code !== 0 || !text.trim()) return reject(new Error((ev.error || err || out || `codex exited with ${code}`).trim().slice(0, 800)));
+      resolve({ text, cost: undefined, ms: Date.now() - t0, usage: ev.usage, model: ev.model || settings.codexModel || 'codex-default' });
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(`${sys}\n\n${prompt}`);
+  });
+}
+
 function status(settings = {}) {
   if (settings.mode === 'off') return { available: false, mode: 'off', reason: 'Turned off in settings.' };
+  if (engineOf(settings) === 'codex') {
+    const cx = findCodex(settings.codexPath);
+    return cx
+      ? { available: true, mode: 'cli', engine: 'codex', cli: cx }
+      : { available: false, mode: 'cli', engine: 'codex', reason: 'Codex (codex) was not found on PATH.' };
+  }
   const cli = findCli(settings.cliPath);
   return cli
-    ? { available: true, mode: 'cli', cli }
-    : { available: false, mode: 'cli', reason: 'Claude Code (claude) was not found on PATH.' };
+    ? { available: true, mode: 'cli', engine: 'claude', cli }
+    : { available: false, mode: 'cli', engine: 'claude', reason: 'Claude Code (claude) was not found on PATH.' };
 }
 
 // The arguments every call gets. `tools: ''` turns tools off (a replay); `system` replaces the short prompt.
@@ -63,6 +165,7 @@ function cliArgs({ settings = {}, effort, tools = READ_TOOLS, system = SYSTEM } 
 }
 
 function run({ cwd, prompt, settings = {}, timeoutMs = 240000, effort, tools, system }) {
+  if (engineOf(settings) === 'codex' && settings.mode !== 'off') return runCodex({ cwd, prompt, settings, timeoutMs, tools, system });
   const st = status(settings);
   if (!st.available) return Promise.reject(new Error(st.reason));
   const args = cliArgs({ settings, effort, tools, system });
@@ -507,5 +610,5 @@ function shapePlan(j, { goal, days, unit, today }) {
   return plan;
 }
 
-module.exports = { status, run, cliArgs, draftChange, ask, proposeTasks, estimateTasks, breakdownTask, breakdownRequest, parseBreakdown, refineStep, makePlan, shapePlan, extractJson, findCli, SYSTEM, SYSTEM_NO_TOOLS, READ_TOOLS, LOOK_TOOLS, LOOK_QUOTED, lessonsBlock, PROMPT_RULES, HOLD_RULE, DONE_RULE, promptRules, promptSource, sourceFor, prefsBlock };
+module.exports = { status, run, cliArgs, engineOf, findCodex, codexArgs, readCodexEvents, draftChange, ask, proposeTasks, estimateTasks, breakdownTask, breakdownRequest, parseBreakdown, refineStep, makePlan, shapePlan, extractJson, findCli, SYSTEM, SYSTEM_NO_TOOLS, READ_TOOLS, LOOK_TOOLS, LOOK_QUOTED, lessonsBlock, PROMPT_RULES, HOLD_RULE, DONE_RULE, promptRules, promptSource, sourceFor, prefsBlock };
 

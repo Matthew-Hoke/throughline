@@ -64,6 +64,25 @@
           "default": "",
           "description": "Path to the claude executable. Empty means look it up on PATH."
         },
+        "throughline.engine": {
+          "type": "string",
+          "enum": [
+            "claude",
+            "codex"
+          ],
+          "default": "claude",
+          "markdownDescription": "Which AI the board's buttons use. `claude` runs Claude Code (`claude -p`). `codex` runs OpenAI's Codex CLI (`codex exec`) with your existing Codex login, in its read-only sandbox. Codex reports tokens, not dollars, so no cost is shown."
+        },
+        "throughline.codex.cliPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the codex executable. Empty means look it up on PATH."
+        },
+        "throughline.codex.model": {
+          "type": "string",
+          "default": "",
+          "description": "Model for Codex calls. Empty means Codex's own default."
+        },
         "throughline.openOnStartup": {
           "type": "boolean",
           "default": true,

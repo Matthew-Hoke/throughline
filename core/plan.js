@@ -78,7 +78,13 @@ function normalize(p) {
     // left with the project's stages as columns (pipeline). Picked by hand for now; detection may
     // propose it later but never sets it.
     layout: ['flow', 'pipeline'].includes(p.layout) ? p.layout : 'flow',
-    steps: (Array.isArray(p.steps) ? p.steps : []).map(s => ({ short: str(s && s.short).trim(), name: str(s && s.name).trim() })).filter(s => s.short),
+    // a step may also be a milestone: the decision it stands for, why, what it needs and what to know
+    steps: (Array.isArray(p.steps) ? p.steps : []).map(s => {
+      const o = { short: str(s && s.short).trim(), name: str(s && s.name).trim() };
+      for (const k of ['when', 'decision', 'why']) if (s && s[k]) o[k] = str(s[k]).slice(0, 2000);
+      for (const k of ['needs', 'info']) if (s && Array.isArray(s[k]) && s[k].length) o[k] = s[k].map(x => str(x).slice(0, 600)).filter(Boolean);
+      return o;
+    }).filter(s => s.short),
     today: Math.max(1, int(p.today, 1)),
     dayState: DAY_STATES.includes(p.dayState) ? p.dayState : 'active',
     updated: str(p.updated, today()),

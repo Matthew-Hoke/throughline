@@ -15,7 +15,7 @@
 // another day's circle to move it there.
 
 window.TLFlow = function createFlow(api) {
-  const { S, call, esc, md, trunc, mix, LABEL, MARK, days, stepShort, stepName, hasSteps, toast, fail, reload, saveUi, refill } = api;
+  const { S, call, esc, md, trunc, mix, LABEL, MARK, days, stepShort, stepName, hasSteps, toast, fail, reload, saveUi, refill, dialog, head } = api;
 
   const C = { bg: '#15181E', bay: '#1E222A', ok: '#6F9452', warn: '#F2A33A', track: '#2C313B', accent: '#4A66E8', fg: '#ECEAE3' };
   function readTheme() {
@@ -48,6 +48,8 @@ window.TLFlow = function createFlow(api) {
   const catOf = t => { const c = plan().categories.find(x => x.id === t.cat); return c ? { ...c, color: kindColor(c) } : { name: t.cat, color: '#A9AAAC' }; };
   const dueLabel = t => (hasSteps() ? days(t) : `Due D${t.end}`);
   const dayName = d => (hasSteps() ? stepShort(d) : `DAY ${d}`);
+  // a named step that carries a decision is a milestone: its circle shows the name and opens its description
+  const mileOf = d => { const s = hasSteps() ? plan().steps[d - 1] : null; return s && (s.decision || s.why || s.needs || s.info) ? s : null; };
   const $v = () => document.getElementById('flow-view');
   const stepsView = window.TLSteps ? window.TLSteps({ ...api, catOf, fmt, onClose: () => select(null) }) : null;
   const I = window.TLIcons;
@@ -233,7 +235,8 @@ window.TLFlow = function createFlow(api) {
       c.w = (c.lw ? c.lw + SIDE : 0) + 2 * c.r + (c.rw ? SIDE + c.rw : 0);
       c.h = Math.max(2 * c.r, stackH(c.left), stackH(c.right));
     }
-    const rels = p.milestones.map(m => {
+    // a release that sits on a milestone step is that step: one circle, not two
+    const rels = p.milestones.filter(m => !(m.day && mileOf(m.day))).map(m => {
       const fed = p.tasks.filter(t => t.feeds === m.id);
       return {
         kind: 'rel', m, fed, day: m.day && m.day <= D ? m.day : null,
@@ -479,7 +482,16 @@ window.TLFlow = function createFlow(api) {
     const bits = [];
     if (c.added || c.removed) bits.push(`<b class="pa">+${fmt(c.added)}</b> <b class="pd">−${fmt(c.removed)}</b>`);
     bits.push(c.hoursLeft ? `≈ ${fmtH(c.hoursLeft)} left` : c.ts.length ? 'all done' : 'no tasks');
-    const label = `${hasSteps() ? `${stepShort(c.d)} ${stepName(c.d)}` : `Day ${c.d}`}: ${c.ts.length} tasks, ${c.done} done. Click to zoom in.`;
+    const mile = mileOf(c.d);
+    const label = mile ? `Milestone ${mile.short}, ${mile.name}: ${c.done} of ${c.ts.length} tasks done. Click to read the decision, the reasons and what it needs.`
+      : `${hasSteps() ? `${stepShort(c.d)} ${stepName(c.d)}` : `Day ${c.d}`}: ${c.ts.length} tasks, ${c.done} done. Click to zoom in.`;
+    if (mile) return `<button class="fl-day mile${isToday ? ' today' : ''}${c.folded ? ' folded' : ''}" data-day="${c.d}" aria-label="${esc(label)}" title="${esc(label)}"
+      style="left:${c.cx - c.r}px;top:${c.cy - c.r}px;width:${2 * c.r}px;height:${2 * c.r}px;--d:${2 * c.r}px">
+      ${ring(frac)}
+      <span class="mk">${isToday ? 'Now · ' : ''}Milestone ${c.d}</span>
+      <span class="ml">${esc(mile.name)}</span>
+      <span class="dn">${c.done}/${c.ts.length} done</span>
+    </button>`;
     return `<button class="fl-day${isToday ? ' today' : ''}${c.ts.length ? '' : ' empty'}${c.folded ? ' folded' : ''}" data-day="${c.d}" aria-label="${esc(label)}" title="${esc(label)}"
       style="left:${c.cx - c.r}px;top:${c.cy - c.r}px;width:${2 * c.r}px;height:${2 * c.r}px;--d:${2 * c.r}px">
       ${ring(frac)}
@@ -570,6 +582,42 @@ window.TLFlow = function createFlow(api) {
     box.querySelectorAll('.fl-shape').forEach(sh => sh.classList.toggle('planning', cur.includes(sh.dataset.id)));
   }
 
+  // the road: every milestone in order, so the whole course of the plan reads in one line
+  function roadHtml(p) {
+    if (!hasSteps() || !p.steps.some((s, k) => mileOf(k + 1))) return '';
+    const today = clamp(p.today, 1, p.days);
+    return `<div class="fl-road" role="group" aria-label="The milestones in order">${p.steps.map((s, k) => {
+      const d = k + 1, ts = p.tasks.filter(t => t.start === d), done = ts.filter(t => t.status === 'done').length;
+      const state = ts.length && done === ts.length ? 'done' : d === today ? 'now' : '';
+      return `<button type="button" class="rd ${state}" data-fl="mile" data-day="${d}" title="${esc(`${s.name}: ${s.decision || ''}`)}"><i>${d}</i><span><b>${esc(s.name)}</b><small>${esc(s.when || '')}${s.when ? ' · ' : ''}${done}/${ts.length}</small></span></button>`;
+    }).join('<em aria-hidden="true">→</em>')}</div>`;
+  }
+
+  // a milestone opened: the decision, why, what it needs, what to know, and its tasks
+  function mileDialog(d) {
+    const p = plan(), s = mileOf(d);
+    if (!s || !dialog) return;
+    const ts = p.tasks.filter(t => t.start === d);
+    const done = ts.filter(t => t.status === 'done').length;
+    const list = xs => `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    const sec = (title, body, open) => (body ? `<details class="ms-sec"${open ? ' open' : ''}><summary>${title}</summary><div class="ms-body">${body}</div></details>` : '');
+    dialog(`${head(s.name, `Milestone ${d} of ${p.days}${s.when ? ` · ${s.when}` : ''} · ${done}/${ts.length} tasks done`)}
+      ${s.decision ? `<div class="ms-dec"><span class="eyebrow">The decision</span><p>${esc(s.decision)}</p></div>` : ''}
+      ${sec('Why this decision', s.why ? `<p>${esc(s.why)}</p>` : '', true)}
+      ${sec(`What it needs before it counts as passed (${(s.needs || []).length})`, s.needs ? list(s.needs) : '', false)}
+      ${sec(`Important to know (${(s.info || []).length})`, s.info ? list(s.info) : '', false)}
+      ${sec(`Its tasks (${done} of ${ts.length} done)`, ts.length ? `<div class="ms-tasks">${ts.map(t => `<button type="button" class="ms-t" data-fl="select" data-id="${esc(t.id)}" style="--c:${catOf(t).color}">${I.status(t.status)}<b>${esc(t.id)}</b><span>${esc(t.name)}</span></button>`).join('')}</div>` : '', false)}
+      <div class="btns"><span style="flex:1"></span><button class="btn" value="zoom">Show its tasks on the board</button><button class="btn primary" value="cancel" formnovalidate>Close</button></div>`,
+    async (f, v) => { if (v === 'zoom') zoomToDay(d); }, { wide: true })
+      .addEventListener('click', e => { const b = e.target.closest('[data-fl="select"]'); if (b) { const id = b.dataset.id; b.closest('dialog').close(); selectRow(id); select(id); } });
+  }
+  function zoomToDay(d) {
+    const c = geo && geo.dayCells.find(x => x.d === d);
+    if (!c) return;
+    if (geo.pipeline) { focusTo(c.row); return; }
+    zoomToBox(c.x - 20, c.top - 30, c.w + 40, c.h + 60, `day:${c.d}`);
+  }
+
   function hudHtml(p, M) {
     const t = M.totals, st = S.st.stats;
     const cl = S.st.claude.available;
@@ -582,6 +630,7 @@ window.TLFlow = function createFlow(api) {
           ? `<b>${esc(fmtH(t.hoursLeft) || '0 h')}</b><small>left · ${Math.ceil((t.hoursLeft / HOURS_PER_DAY) * 10) / 10} days at ${HOURS_PER_DAY} h</small>`
           : `<b>${hasSteps() ? esc(stepShort(clamp(p.today, 1, p.days))) : clamp(p.today, 1, p.days)}</b><small>of ${p.days} ${hasSteps() ? 'stages' : (p.unit || 'Day').toLowerCase() + 's'} · ${Math.max(0, p.days - clamp(p.today, 1, p.days))} left</small>`}</button>
         <div class="fl-ttl"><b>${esc(p.title)}</b><span class="eyebrow">${esc(p.tag || 'Flow')}</span></div>
+        ${roadHtml(p)}
         <div class="fl-chips">
           <span class="fl-chip"><b>${st.done} / ${st.total}</b> done</span>
           <span class="fl-chip">${t.linesDone ? `<b class="pa">+${fmt(t.added)}</b> <b class="pd">−${fmt(t.removed)}</b> lines so far` : `<b>≈ ${fmt(t.doneEst)}</b> lines done (est.)`}</span>
@@ -918,6 +967,7 @@ window.TLFlow = function createFlow(api) {
     const dayEl = e.target.closest('#flow-view .fl-day');
     if (dayEl) {
       const c = geo.dayCells.find(x => x.d === +dayEl.dataset.day);
+      if (mileOf(c.d)) { mileDialog(c.d); return; }
       if (geo.pipeline) { focusTo(c.row); return; }
       if (cam.focus === `day:${c.d}`) fit(true);
       else zoomToBox(c.x - 20, c.top - 30, c.w + 40, c.h + 60, `day:${c.d}`);
@@ -938,6 +988,7 @@ window.TLFlow = function createFlow(api) {
     try {
       switch (b.dataset.fl) {
         case 'fit': if (geo && geo.pipeline) focusTo(focusRow); else fit(true); break;
+        case 'mile': mileDialog(+b.dataset.day); break;
         case 'bignum': S.ui.bigNum = S.ui.bigNum === 'hours' ? 'stage' : 'hours'; saveUi(); render(); break;
         case 'side': S.ui.sideHidden = !S.ui.sideHidden; saveUi(); render(); break;
         case 'layout': focusRow = null; await call('status.update', { layout: b.dataset.layout }); await reload(); if (!(geo && geo.pipeline)) fit(true); break;

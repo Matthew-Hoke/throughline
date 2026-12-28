@@ -33,6 +33,20 @@ const cfgFile = () => path.join(app.getPath('userData'), 'throughline.json');
 function readCfg() { try { return JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch { return {}; } }
 function writeCfg(c) { fs.mkdirSync(path.dirname(cfgFile()), { recursive: true }); fs.writeFileSync(cfgFile(), JSON.stringify(c, null, 2)); }
 
+// Which AI the board's buttons use: "engine": "claude" (default) or "codex" in throughline.json,
+// set from the AI menu. "codex": { "cliPath": "...", "model": "..." } is optional.
+function aiSettings() {
+  const cfg = readCfg(), cx = cfg.codex || {};
+  return Object.assign({ mode: 'cli' }, cfg.claude, { engine: cfg.engine === 'codex' ? 'codex' : 'claude', codexPath: cx.cliPath || '', codexModel: cx.model || '' });
+}
+function setEngine(engine) {
+  const cfg = readCfg();
+  cfg.engine = engine;
+  writeCfg(cfg);
+  buildMenu();
+  send('plan-changed');
+}
+
 function send(event, data) { if (win && !win.isDestroyed()) win.webContents.send('tl:event', event, data); }
 
 const isDir = d => { try { return fs.statSync(d).isDirectory(); } catch { return false; } };
@@ -41,7 +55,7 @@ function setRoot(dir, { remember = true } = {}) {
   if (!isDir(dir)) { dialog.showErrorBox('Throughline', `That folder does not exist:
 ${dir}`); return; }
   root = path.resolve(dir);
-  svc = createService({ root, settings: () => Object.assign({ mode: 'cli' }, readCfg().claude) });
+  svc = createService({ root, settings: aiSettings });
   if (remember) {
     const cfg = readCfg();
     cfg.last = root;
@@ -171,6 +185,10 @@ function buildMenu() {
       { label: 'Reload Window (after an update)', accelerator: 'CmdOrCtrl+Shift+R', click: () => win && win.webContents.reloadIgnoringCache() },
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' },
       { role: 'toggleDevTools' },
+    ] },
+    { label: 'AI', submenu: [
+      { label: 'Claude Code', type: 'radio', checked: aiSettings().engine === 'claude', click: () => setEngine('claude') },
+      { label: 'Codex', type: 'radio', checked: aiSettings().engine === 'codex', click: () => setEngine('codex') },
     ] },
   ]));
 }

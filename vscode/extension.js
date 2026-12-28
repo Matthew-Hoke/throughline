@@ -19,7 +19,7 @@ let statusItem = null;
 
 function settings() {
   const c = vscode.workspace.getConfiguration('throughline');
-  return { mode: c.get('claude.mode', 'cli'), cliPath: c.get('claude.cliPath', '') };
+  return { mode: c.get('claude.mode', 'cli'), cliPath: c.get('claude.cliPath', ''), engine: c.get('engine', 'claude'), codexPath: c.get('codex.cliPath', ''), codexModel: c.get('codex.model', '') };
 }
 
 function workspaceRoots() {
