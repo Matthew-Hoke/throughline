@@ -1222,7 +1222,7 @@
   const flow = window.TLFlow ? window.TLFlow({
     S, call, esc, md, trunc, mix, LABEL, MARK, days, stepShort, stepName, hasSteps, unitWord, fdate,
     toast, fail, reload: () => load(), saveUi, refill, openAttr, fileRow, checkAuto, flowAgents: () => (flow ? flow.agents() : {}),
-    dialog, head, taskPicks, checked, val,
+    dialog, head, taskPicks, checked, val, hostKind: host.kind,
   }) : null;
 
   load();
