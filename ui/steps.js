@@ -294,7 +294,7 @@ window.TLSteps = function createSteps(api) {
       <span class="sc-l"><b class="sc-num">${o.label[s.id]}</b>${I.status(s.status)}</span>
       <span class="sc-body">
         <span class="sc-name">${esc(s.name)}</span>
-        <span class="sc-meta"><span class="sc-lang"><i></i>${esc(s.lang || 'Other')}</span><span class="sc-lines">${lines}${bar}</span>${s.agent || s.skill ? `<span class="sc-who">${s.agent ? esc(s.agent) : ''}${s.agent && s.skill ? ' · ' : ''}${s.skill ? esc(s.skill) : ''}</span>` : ''}${pending ? `<span class="sc-ask">${pending} asked</span>` : ''}${s.held ? `<span class="sc-ask sc-hold" title="Its prompt is written when that result is in">waits on ${esc((s.waitsOn || []).join(', '))}</span>` : ''}${s.result && s.result.met === false ? '<span class="sc-ask sc-miss" title="Its done-when was not met">not met</span>' : ''}</span>
+        <span class="sc-meta"><span class="sc-lang"><i></i>${esc(s.lang || 'Other')}</span><span class="sc-lines">${lines}${bar}</span>${s.agent || s.skill ? `<span class="sc-who">${s.agent ? esc(s.agent) : ''}${s.agent && s.skill ? ' · ' : ''}${s.skill ? esc(s.skill) : ''}</span>` : ''}${pending ? `<span class="sc-ask">${pending} asked</span>` : ''}${s.held ? `<span class="sc-ask sc-hold" title="Its prompt is written when that result is in">waits on ${esc((s.waitsOn || []).join(', '))}</span>` : ''}${s.result && s.result.met === false ? '<span class="sc-ask sc-miss" title="Its done-when was not met">not met</span>' : ''}${agentOn(t, s)}</span>
       </span>
       <span class="sc-why" title="Expand for why">${o.next === s.id ? '<i class="sc-nx">NEXT</i>' : ''}${I.svg('why')}</span>
     </button>`;
@@ -364,14 +364,14 @@ window.TLSteps = function createSteps(api) {
       ${s ? stepHead(t, s) : taskHead(t)}
       <div class="f-body">
         ${s ? tabs('step', [['why', 'why', 'Why and prompt'], ['code', 'code', 'Code'], ['change', 'pen', 'Changes you want']])
-          : tabs('task', [['overview', 'steps', 'Overview'], ['code', 'code', 'Code'], ['plan', 'sparkle', stepsOf(t).length ? 'Re-plan steps' : 'Plan the steps']])}
+          : tabs('task', [['overview', 'steps', 'Overview'], ['code', 'code', 'Code'], ['history', 'forward', 'History'], ['plan', 'sparkle', stepsOf(t).length ? 'Re-plan steps' : 'Plan the steps']])}
         <div class="tab-body">${bodyHtml(t, s)}</div>
       </div>
     </section>`;
   }
   const bodyHtml = (t, s) => (s
     ? (V.tab.step === 'code' ? stepCode(t, s) : V.tab.step === 'change' ? stepChange(t, s) : stepWhy(t, s))
-    : (V.tab.task === 'code' ? taskCode(t) : V.tab.task === 'plan' ? taskPlan(t) : taskOverview(t)));
+    : (V.tab.task === 'code' ? taskCode(t) : V.tab.task === 'plan' ? taskPlan(t) : V.tab.task === 'history' ? taskHistory(t) : taskOverview(t)));
 
   function taskHead(t) {
     return `<div class="f-head">
@@ -379,6 +379,36 @@ window.TLSteps = function createSteps(api) {
     </div>`;
   }
 
+  // what happened on the task: the owner's own Claude Code thread (one session per task, resumed each
+  // time) and what each sub-agent said and changed, in time order
+  const HIST = { task: null, data: null, busy: false };
+  function taskHistory(t) {
+    if (HIST.task !== t.id || (!HIST.data && !HIST.busy)) { HIST.task = t.id; HIST.data = null; loadHistory(t); }
+    const h = HIST.data;
+    if (!h) return '<div class="ov"><p class="mut">Reading the thread…</p></div>';
+    const when = at => (at ? new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+    const rows = h.entries.map(e => `<li class="hs-${e.kind}${e.thread === 'owner' ? ' hs-own' : ''}"><span class="hs-who">${esc(e.who)}</span><span class="hs-at">${esc(when(e.at))}</span><span class="hs-text">${e.kind === 'tool' ? `<code>${esc(e.text)}</code>` : e.kind === 'log' ? `<pre class="hs-log">${esc(e.text)}</pre>` : md(e.text)}</span></li>`).join('');
+    return `<div class="ov hist">
+      <p class="mut small">${h.session ? `Thread <code>${esc(h.session.slice(0, 8))}…</code> · opened ${h.runs} time${h.runs === 1 ? '' : 's'} from this task` : 'No thread yet: Insert prompt into terminal starts one.'}${h.entries.length ? ` · ${h.entries.length} entries` : ''}</p>
+      ${h.entries.length ? `<ul class="hs-list">${rows}</ul>` : '<p class="mut">Nothing yet. The owner thread and the sub-agent results show here as they happen.</p>'}
+      <div class="btns"><button class="btn sm" data-st="hist-refresh">Refresh</button></div>
+    </div>`;
+  }
+  async function loadHistory(t) {
+    HIST.busy = true;
+    try { HIST.data = await call('work.history', { taskId: t.id }); } catch (e) { HIST.data = { session: null, runs: 0, entries: [{ who: 'board', kind: 'failed', text: e.message || String(e) }] }; }
+    HIST.busy = false;
+    if (V.id === t.id && V.tab.task === 'history') redrawBody();
+  }
+
+  // the sub-agent on a step, from the flow's agents map
+  function agentOn(t, s) {
+    const a = api.flowAgents ? api.flowAgents()[t.id] : null;
+    const d = a && a.drafts.filter(x => x.step === s.id).pop();
+    if (!d) return '';
+    const label = { sent: 'agent sent', running: 'agent working', passed: 'agent passed', merged: 'merged', failed: 'agent failed', stopped: 'agent stopped', rejected: 'rejected', denied: 'denied', gone: '' }[d.status] || d.status;
+    return label ? `<span class="sc-agent st-${d.status}" title="${esc(d.name)}${d.branch ? ` · ${d.branch}` : ''}${d.said ? `\n${d.said}` : ''}"><i></i>${label}</span>` : '';
+  }
   function taskOverview(t) {
     const est = t.estimate || {};
     return `<div class="ov">
@@ -405,6 +435,7 @@ window.TLSteps = function createSteps(api) {
     if (t.status === 'done') return '';
     return `<div class="ov-run">
       <button class="btn primary sm" data-st="to-terminal" title="Open a terminal in the project with Claude Code started and this task's brief in the clipboard">${I.svg('terminal')} Insert prompt into terminal</button>
+      ${host.kind === 'app' ? `<button class="btn sm" data-st="task-folder" title="Open this task's folder (its brief, steps, files and thread) in Explorer">${I.svg('copy')} Task folder</button>` : ''}
       <button class="btn sm mtos" data-st="to-mtos" title="Write the steps as MTOS sub-agent drafts and open MTOS"><img class="mtos-mark" src="connector.png" alt=""> Send to MTOS</button>
     </div>`;
   }
@@ -1059,13 +1090,20 @@ window.TLSteps = function createSteps(api) {
         case 'type': V.type = V.type === b.dataset.type ? null : b.dataset.type; render(); break;
         case 'desel': V.sel = null; V.view = null; render(); animateSwap(); break;
         case 'pick': pick(b.dataset.step); break;
-        case 'to-terminal': await call('host.terminal', { brief: briefOf(t) }); toast(`Terminal opened with Claude Code. The brief for ${t.id} is in your clipboard: paste it to start.`); break;
+        case 'to-terminal': {
+          const w = await call('work.terminal', { taskId: t.id });
+          await call('host.terminal', { brief: briefOf(t), args: w.args });
+          toast(w.first ? `Terminal opened: a new Claude Code thread for ${t.id}. The brief is in your clipboard: paste it to start.` : `Terminal opened on ${t.id}'s own thread (run ${w.args[1].slice(0, 8)}…, resumed). The brief is in your clipboard.`);
+          break;
+        }
+        case 'task-folder': { const r = await call('work.folder', { taskId: t.id }); await call('host.showFolder', { dir: r.dir }); break; }
         case 'to-mtos': {
           const w = await call('mtos.send', { taskId: t.id });
           const r = await call('host.mtos', { brief: briefOf(t) });
           toast(r && r.via === 'mtos' ? `${(w.drafts || []).length || 'The'} draft(s) written to .agent-terminal/drafts; MTOS is opening on this project.` : `Drafts written to .agent-terminal/drafts. MTOS was not found (set "mtos" to its program in the config), so a terminal opened instead with the brief in your clipboard.`);
           break;
         }
+        case 'hist-refresh': HIST.data = null; loadHistory(t); redrawBody(); break;
         case 'hp-kind': H.kind = b.dataset.kind; H.items = null; if (H.mode !== 'inst') await helpLoad(t); else redrawBody(); break;
         case 'hp-mode': H.mode = b.dataset.mode; H.items = null; if (H.mode === 'rec' || (H.mode === 'search' && H.q)) await helpLoad(t); else if (H.mode === 'inst' && !H.inst) await helpLoad(t); else redrawBody(); break;
         case 'hp-open': e.preventDefault(); await call('host.openUrl', { url: b.dataset.url }); break;

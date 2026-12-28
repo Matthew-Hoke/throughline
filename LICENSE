@@ -1,21 +1,36 @@
-MIT License
+Copyright (c) 2026 Matthew Hoke. All rights reserved.
 
-Copyright (c) 2026 Matthew Hoke
+Throughline, including its source code, design, documentation, name and logo,
+is the property of Matthew Hoke.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+The source code is published so that it can be read. No licence is granted.
+Without prior written permission from the copyright holder, you may not:
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+  - copy, modify, merge or create derivative works of this software;
+  - distribute, publish, sublicense or sell this software or any part of it;
+  - use this software, or any part of it, in another product or service.
 
+Viewing the code on GitHub, and forking it there as GitHub's Terms of Service
+allow, is permitted. Nothing else is.
+
+Earlier versions
+Versions of this software published before this notice was added were released
+under the MIT License. That licence continues to apply to those versions only.
+
+Third-party material
+The fonts in ui/fonts/ (Inter, Fraunces, IBM Plex) belong to their own
+copyright holders and remain under the SIL Open Font License 1.1; see the
+OFL-*.txt files in that folder. Packages installed from npm remain under their
+own licences.
+
+No warranty
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+AUTHOR OR COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+To ask for permission, open an issue at
+https://github.com/Matthew-Hoke/throughline

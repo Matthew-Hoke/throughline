@@ -165,4 +165,4 @@ For a plain-words tour of every folder and file, and where to look to change som
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+All rights reserved. The code is public to read, not to copy, reuse or sell. See [LICENSE](LICENSE).

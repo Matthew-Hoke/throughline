@@ -12,6 +12,9 @@ const R = require('./results');
 const PE = require('./promptedits');
 const D = require('./drift');
 const SK = require('./skills');
+const WB = require('./workbench');
+const MI = require('./mirror');
+P.onSave((r, plan) => MI.sync(r, plan));
 const RH = require('./repohelp');
 const MT = require('./mtos');
 const APP_ROOT = path.join(__dirname, '..');
@@ -252,7 +255,24 @@ function createService({ root, settings = () => ({}) }) {
     return text;
   }
 
+  // sub-agent results land on the board by themselves: each state() call imports the ended ones
+  // (cheap: the results folder's listing is read, nothing else, until one is new)
+  let lastImport = 0;
+  function importIfNew() {
+    const dir = path.join(root, MT.RESULTS);
+    let m = 0; try { m = fs.statSync(dir).mtimeMs; } catch { return null; }
+    if (m <= lastImport) return null;
+    lastImport = m;
+    try {
+      const plan = P.load(root);
+      const done = MT.importResults(root, plan, { setResult: (step, r, by) => SUB.setResult(step, r, by), record: (r, e) => R.recordResult(r, e) });
+      if (done.length) P.save(root, plan);
+      return done;
+    } catch { return null; }
+  }
   async function state() {
+    const plan0 = loadOrNull();
+    if (plan0) { importIfNew(); if (!fs.existsSync(path.join(root, MI.WORK, 'README.md'))) { try { MI.sync(root, plan0); } catch { /* a view */ } } }
     const plan = loadOrNull();
     const gitInfo = await G.info(plan ? repoDir(plan) : root);
     // the free prompt checks (word count, quoted line numbers) for each written step, by reference
@@ -503,6 +523,20 @@ function createService({ root, settings = () => ({}) }) {
     // ---------------------------------------------------------------- steps inside a task
     // Agents and skills a step may name (the project's .claude folders and the built-in ones).
     'helpers.list': () => helpers(loadOrNull()),
+
+    // the workbench: a task's own Claude Code thread and its log; a milestone as one isolated run
+    'work.terminal': ({ taskId }) => { const p = P.load(root); const t = needTask(p, taskId); return WB.terminalArgs(root, t, p); },
+    'work.history': ({ taskId }) => { const p = P.load(root); const t = needTask(p, taskId); return WB.history(root, t, { plan: p }); },
+    'work.sync': () => MI.sync(root, P.load(root)),
+    'work.folder': ({ taskId }) => { const p = P.load(root); const t = needTask(p, taskId); return { dir: path.relative(root, MI.taskDir(root, p, t)) }; },
+    'milestone.run': ({ id, model }) => WB.runMilestone(root, P.load(root), id, model ? { model } : {}),
+    'agents.state': () => WB.agents(root),
+    'agents.log': ({ name }) => WB.paneLog(root, name),
+    'milestone.unstepped': ({ id }) => WB.unstepped(P.load(root), id),
+    'milestone.state': ({ id }) => WB.milestoneState(root, String(id).replace(/^day:/, 'day-')),
+    'milestone.merge': ({ id }) => { const r = WB.mergeMilestone(root, String(id).replace(/^day:/, 'day-')); importIfNew(); return r; },
+    'milestone.prune': ({ id }) => WB.pruneWorktrees(root, String(id).replace(/^day:/, 'day-')),
+    'milestone.states': () => { const p = loadOrNull(); if (!p) return {}; const out = {}; for (const m of p.milestones) { const st = WB.milestoneState(root, m.id); if (st) out[m.id] = st.counts; } for (let d = 1; d <= p.days; d++) { const st = WB.milestoneState(root, `day-${d}`); if (st) out[`day:${d}`] = st.counts; } return out; },
     // repos and skills for a task: recommended from the task itself, searched, installed, installed from GitHub
     'help.recommend': async ({ taskId, kind = 'repos' }) => { const p = P.load(root); const t = needTask(p, taskId); const q = RH.queryFor(p, t, kind); return { q, items: await RH.search(q, kind) }; },
     'help.search': async ({ q, kind = 'repos' }) => ({ q, items: await RH.search(String(q || '').trim().slice(0, 120), kind) }),

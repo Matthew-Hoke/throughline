@@ -466,6 +466,7 @@ window.TLFlow = function createFlow(api) {
       <span class="fs-name">${esc(t.name)}</span>
       ${small ? '' : `<span class="fs-meta">${meta}${time ? ` · ${time}` : ''} · ${esc(dueLabel(t))}</span>`}
       ${t.subtasks && !small ? `<span class="fs-steps" aria-hidden="true">${t.subtasks.map(x => `<i class="${x.status}"></i>`).join('')}</span>` : ''}
+      ${agentsChip(t.id)}
       ${stamp}
     </button>`;
   }
@@ -476,6 +477,67 @@ window.TLFlow = function createFlow(api) {
       ${frac > 0 ? `<circle cx="50" cy="50" r="46" fill="none" stroke="${colour}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(frac * circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 50 50)"/>` : ''}${extra}</svg>`;
   };
 
+  // the run of a milestone or stage: every open task's steps go to sub-agents, each in its own
+  // worktree; the badge shows the run's state and turns into Merge when branches have passed
+  let RUNS = {};
+  let AGENTS = {};
+  function agentsChip(taskId) {
+    const a = AGENTS[taskId];
+    if (!a || !a.drafts.length) return '';
+    const c = a.counts;
+    const live = (c.sent || 0) + (c.running || 0);
+    const bits = [];
+    if (c.running) bits.push(`${c.running} working`); else if (c.sent) bits.push(`${c.sent} sent`);
+    if (c.passed) bits.push(`${c.passed} passed`);
+    if (c.merged) bits.push(`${c.merged} merged`);
+    const bad = (c.failed || 0) + (c.stopped || 0) + (c.rejected || 0) + (c.denied || 0);
+    if (bad) bits.push(`${bad} failed`);
+    const title = a.drafts.map(d => `${d.step}: ${d.status}${d.said ? ` · ${d.said}` : ''}`).join('\n');
+    return `<span class="fs-agents${live ? ' live' : ''}${bad ? ' bad' : ''}" title="${esc(title)}"><i></i>${a.drafts.length} agent${a.drafts.length === 1 ? '' : 's'} · ${esc(bits.join(' · '))}</span>`;
+  }
+  function runBtn(id, open) {
+    if (!open) return '';
+    const st = RUNS[id];
+    if (!st) return `<span class="fl-run" data-run="${esc(id)}" role="button" title="Run this milestone: every open task's steps go to sub-agents, each in its own branch">${I.svg('forward')} Run</span>`;
+    const passed = st.passed || 0, merged = st.merged || 0, pending = st.pending || 0, failed = (st.failed || 0) + (st.stopped || 0) + (st.rejected || 0) + (st.denied || 0);
+    if (passed) return `<span class="fl-run can-merge" data-merge="${esc(id)}" role="button" title="${passed} branch${passed === 1 ? '' : 'es'} passed: merge in order">${I.svg('done')} Merge ${passed}</span>`;
+    return `<span class="fl-run running${failed ? ' has-fail' : ''}" data-run="${esc(id)}" role="button" title="${pending} running · ${merged} merged${failed ? ` · ${failed} failed` : ''} · click to send again">${pending ? `${pending} running` : merged ? `${merged} merged` : `${failed} failed`}</span>`;
+  }
+  async function runTarget(id, { stepsWritten = false } = {}) {
+    try {
+      const need = stepsWritten ? [] : await call('milestone.unstepped', { id });
+      if (need.length) {
+        const ok = await new Promise(res => api.dialog(`<h3>Write the steps first</h3><p>${need.length} task${need.length === 1 ? ' has' : 's have'} no steps yet: ${esc(need.join(', '))}. Claude writes them one task at a time (a few minutes and about $1–2 each), then this milestone runs.</p><div class="btns"><button class="btn ghost" type="submit" value="no">Not now</button><button class="btn primary" type="submit" value="yes">Write steps, then run</button></div>`, (f, v) => { res(v === 'yes'); }));
+        if (!ok) return;
+        S.auto = await call('auto.start', { ids: need });
+        S.ui.runAfterSteps = id;
+        if (api.checkAuto) api.checkAuto();
+        toast(`Writing steps for ${need.length} task${need.length === 1 ? '' : 's'}. The milestone runs when they are in.`);
+        return;
+      }
+      const r = await call('milestone.run', { id });
+      const n = r.tasks.reduce((k, t) => k + t.drafts.length, 0);
+      toast(n ? `${n} draft${n === 1 ? '' : 's'} written for ${r.tasks.length} task${r.tasks.length === 1 ? '' : 's'} (${r.merge.length} in their own branches). Opening MTOS to send them.` : 'Nothing to run: no open task here has steps yet. Plan the steps first.');
+      if (n) await call('host.mtos', {});
+      RUNS = await call('milestone.states'); AGENTS = await call('agents.state');
+      render();
+    } catch (e) { fail(e); }
+  }
+  async function mergeTarget(id) {
+    try {
+      const r = await call('milestone.merge', { id });
+      if (r.stopped) {
+        const st = r.stopped;
+        api.dialog(`<h3>Merge stopped at ${esc(st.branch)}</h3><p class="mut">${esc(st.why)}</p>
+          ${st.resolver ? `<p>A resolver draft <code>${esc(st.resolver.draft)}</code> was written for MTOS: a sub-agent fixes the conflict in the branch's own worktree${st.resolver.conflicts.length ? ` (${esc(st.resolver.conflicts.join(', '))})` : ''}, then Merge again is clean.</p>` : '<p>No resolver draft could be written; fix it by hand in the worktree.</p>'}
+          <div class="btns"><button class="btn ghost" type="submit" value="no">Close</button><button class="btn" type="submit" value="term">Open the worktree in a terminal</button>${st.resolver ? '<button class="btn primary" type="submit" value="mtos">Send the resolver from MTOS</button>' : ''}</div>`,
+          async (f, v) => { if (v === 'term') await call('host.terminal', { dir: st.folder, shell: true }); else if (v === 'mtos') await call('host.mtos', {}); });
+        if (r.merged.length) toast(`Merged ${r.merged.length} before the stop.`);
+      } else toast(r.merged.length ? `Merged ${r.merged.length} branch${r.merged.length === 1 ? '' : 'es'}. Steps that passed are done on the board.` : 'Nothing to merge yet.');
+      RUNS = await call('milestone.states'); AGENTS = await call('agents.state');
+      await reload();
+    } catch (e) { fail(e); }
+  }
   function dayHtml(c, today) {
     const isToday = c.d === today;
     const frac = c.ts.length ? c.done / c.ts.length : 0;
@@ -496,10 +558,10 @@ window.TLFlow = function createFlow(api) {
       style="left:${c.cx - c.r}px;top:${c.cy - c.r}px;width:${2 * c.r}px;height:${2 * c.r}px;--d:${2 * c.r}px">
       ${ring(frac)}
       ${isToday ? '<span class="dt">TODAY</span>' : ''}
-      <span class="dl">${esc(dayName(c.d))}</span>
-      ${hasSteps() ? `<span class="ds">${esc(trunc(stepName(c.d), 26))}</span>` : ''}
+      ${hasSteps() && stepName(c.d) ? `<span class="dl dl-name">${esc(trunc(stepName(c.d), 24))}</span><span class="ds">${esc(stepShort(c.d))}</span>` : `<span class="dl">${esc(dayName(c.d))}</span>`}
       <span class="dn">${c.done}/${c.ts.length} done</span>
       <span class="dm">${bits.join(' · ')}</span>
+      ${runBtn(`day:${c.d}`, c.ts.length - c.done)}
     </button>`;
   }
 
@@ -513,6 +575,7 @@ window.TLFlow = function createFlow(api) {
       <span class="rl">${esc(trunc(r.m.name, 22))}</span>
       <span class="rw">${esc(trunc(r.m.when || '', 24))}</span>
       <span class="rn">${r.done}/${r.fed.length} tasks${r.hoursLeft ? ` · ≈ ${fmtH(r.hoursLeft)} left` : ''}</span>
+      ${runBtn(r.m.id, r.fed.length - r.done)}
     </button>`;
   }
 
@@ -765,6 +828,8 @@ window.TLFlow = function createFlow(api) {
     const p = plan(), M = metrics();
     ORDER = workOrder(p);
     LEAD = leadsOf(p);
+    if (RUNS.__asked && !RUNS.__busy) { RUNS.__busy = true; call('agents.state').then(a => { const was = JSON.stringify(AGENTS); AGENTS = a || {}; RUNS.__busy = false; if (JSON.stringify(AGENTS) !== was) render(); }).catch(() => { RUNS.__busy = false; }); }
+    if (!RUNS.__asked) { RUNS.__asked = true; Promise.all([call('milestone.states'), call('agents.state')]).then(([r, a]) => { RUNS = Object.assign({ __asked: true }, r); AGENTS = a || {}; if (Object.keys(r).length || Object.keys(AGENTS).length) render(); }).catch(() => {}); }
     const w = box.clientWidth || window.innerWidth;
     const h = box.clientHeight || window.innerHeight - 50;
     if (p.layout === 'pipeline') {
@@ -964,6 +1029,8 @@ window.TLFlow = function createFlow(api) {
     if (!e.target.closest) return;
     const sh = e.target.closest('#flow-view .fl-shape');
     if (sh) { select(sh.dataset.id); return; }
+    const rb = e.target.closest('#flow-view .fl-run');
+    if (rb) { e.stopPropagation(); if (rb.dataset.merge) mergeTarget(rb.dataset.merge); else runTarget(rb.dataset.run); return; }
     const dayEl = e.target.closest('#flow-view .fl-day');
     if (dayEl) {
       const c = geo.dayCells.find(x => x.d === +dayEl.dataset.day);
@@ -1062,5 +1129,5 @@ window.TLFlow = function createFlow(api) {
     if (cam.auto) fit(false);
   });
 
-  return { render, mount, fit, steps: stepsView, updateAuto, updatePets, order: () => workOrder(plan()), leads: () => leadsOf(plan()), kindColor, fmt, fmtH };
+  return { render, mount, fit, steps: stepsView, updateAuto, updatePets, runTarget, agents: () => AGENTS, order: () => workOrder(plan()), leads: () => leadsOf(plan()), kindColor, fmt, fmtH };
 };

@@ -17,7 +17,7 @@ const argv = process.argv.slice(2);
 const flag = n => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
 const root = path.resolve(flag('--root') || process.cwd());
 const cmd = argv[0];
-const rules = () => { try { return require('../core/skills').fixedRules('step-prompter'); } catch { return ''; } };
+const rules = () => { try { const r = require('../core/skills').fixedRules('step-prompter'); return typeof r === 'string' ? r : Array.isArray(r) ? r.join('\n') : String(r && r.text || ''); } catch { return ''; } };
 
 function out(x) { process.stdout.write(typeof x === 'string' ? x + '\n' : JSON.stringify(x, null, 2) + '\n'); }
 
@@ -49,6 +49,13 @@ if (cmd === 'plan') {
   P.save(root, p);
   out(`Recorded. Run again to write the drafts that waited: node tools/mtos.js run ${task}`);
   out(dec.answer);
+} else if (cmd === 'milestone') {
+  // node tools/mtos.js milestone <id|day:n>   every open task of the milestone to drafts, one worktree each
+  const W = require('../core/workbench');
+  out(W.runMilestone(root, P.load(root), argv[1], { model: flag('--model'), rules: rules() }));
+} else if (cmd === 'merge') {
+  const W = require('../core/workbench');
+  out(W.mergeMilestone(root, String(argv[1]).replace(/^day:/, 'day-')));
 } else if (cmd === 'import') {
   const p = P.load(root);
   const done = M.importResults(root, p, {
@@ -58,6 +65,6 @@ if (cmd === 'plan') {
   P.save(root, p);
   out(done.length ? done : 'nothing new from mtos');
 } else {
-  out('usage: plan <TASK> | run <TASK> [--model m] [--force] | decisions | answer <TASK> <STEP> "text" | import   [--root dir]');
+  out('usage: plan <TASK> | run <TASK> [--model m] [--force] | milestone <id|day:n> [--model m] | merge <id> | decisions | answer <TASK> <STEP> "text" | import   [--root dir]');
   process.exit(cmd ? 2 : 0);
 }

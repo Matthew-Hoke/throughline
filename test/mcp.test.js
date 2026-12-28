@@ -19,7 +19,7 @@ test('MCP server: handshake, tools, and a full Claude-style update', async t => 
 
   const list = await c.rpc('tools/list', {});
   const names = list.result.tools.map(x => x.name);
-  assert.deepEqual(names, ['throughline_read', 'throughline_working', 'throughline_log_change', 'throughline_set_task', 'throughline_add_task', 'throughline_read_task', 'throughline_plan_steps', 'throughline_next_step', 'throughline_set_step', 'throughline_set_status']);
+  assert.deepEqual(names, ['throughline_read', 'throughline_working', 'throughline_log_change', 'throughline_set_task', 'throughline_add_task', 'throughline_read_task', 'throughline_plan_steps', 'throughline_next_step', 'throughline_set_step', 'throughline_run_milestone', 'throughline_task_history', 'throughline_set_status']);
   for (const tl of list.result.tools) assert.equal(tl.inputSchema.type, 'object');
 
   let r = await c.tool('throughline_read', {});

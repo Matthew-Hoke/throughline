@@ -117,6 +117,7 @@ async function hostRequest(method, params) {
       return { ok: true, via };
     }
     case 'host.openUrl': { const u = String(params && params.url || ''); if (/^https:\/\/github\.com\//.test(u)) await shell.openExternal(u); return { ok: true }; }
+    case 'host.showFolder': { const rel = String(params && params.dir || ''); const abs = path.resolve(root, rel); if (!abs.startsWith(root)) throw new Error('Outside the project.'); await shell.openPath(abs); return { ok: true }; }
     case 'host.mtos': {
       // MTOS (the agent terminal): a path in the config, else the agent-terminal folder beside this
       // repo: its built program in dist/ if there is one, else `npm start` there
@@ -143,13 +144,17 @@ async function hostRequest(method, params) {
     case 'host.terminal': {
       // Windows Terminal when it is there, else a plain console; Claude Code starts in the project folder
       if (params && params.brief) clipboard.writeText(params.brief);
+      const cwd = params && params.dir ? path.resolve(root, String(params.dir)) : root;
+      if (!cwd.startsWith(root)) throw new Error('Outside the project.');
+      // the task's own thread: `claude --session-id <id>` the first time, `--resume <id>` after
+      const claudeCmd = params && params.shell ? 'git status' : ['claude', ...((params && Array.isArray(params.args)) ? params.args.filter(x => /^[\w-]+$/.test(x)) : [])].join(' ');
       const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ELECTRON_|CHROME_)/i.test(k)));
-      const start = (cmd, args) => { const ch = spawn(cmd, args, { cwd: root, detached: true, stdio: 'ignore', env, windowsHide: false }); ch.on('error', () => {}); ch.unref(); };
+      const start = (cmd, args) => { const ch = spawn(cmd, args, { cwd, detached: true, stdio: 'ignore', env, windowsHide: false }); ch.on('error', () => {}); ch.unref(); };
       if (process.platform === 'win32') {
-        try { execFileSync('where', ['wt'], { stdio: 'ignore', windowsHide: true }); start('wt.exe', ['-d', root, 'cmd', '/k', 'claude']); return { ok: true, via: 'wt', noMtos: !!(params && params.noMtos) }; } catch { /* no Windows Terminal */ }
-        start('cmd.exe', ['/c', 'start', 'Claude Code', '/d', root, 'cmd', '/k', 'claude']); return { ok: true, via: 'cmd', noMtos: !!(params && params.noMtos) };
+        try { execFileSync('where', ['wt'], { stdio: 'ignore', windowsHide: true }); start('wt.exe', ['-d', cwd, 'cmd', '/k', claudeCmd]); return { ok: true, via: 'wt', noMtos: !!(params && params.noMtos) }; } catch { /* no Windows Terminal */ }
+        start('cmd.exe', ['/c', 'start', 'Claude Code', '/d', cwd, 'cmd', '/k', claudeCmd]); return { ok: true, via: 'cmd', noMtos: !!(params && params.noMtos) };
       }
-      start('x-terminal-emulator', ['-e', 'claude']); return { ok: true, via: 'x' };
+      start('x-terminal-emulator', ['-e', claudeCmd]); return { ok: true, via: 'x' };
     }
     case 'host.importTracker': {
       const r = await dialog.showOpenDialog(win, { title: 'Choose a tracker page', properties: ['openFile'], filters: [{ name: 'Tracker page', extensions: ['html', 'htm'] }] });

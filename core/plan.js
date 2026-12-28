@@ -166,12 +166,15 @@ function load(root) {
 
 // Write atomically so a reader (the board, another Claude session) never sees
 // half a file.
+const afterSave = [];
+function onSave(fn) { afterSave.push(fn); }
 function save(root, plan) {
   fs.mkdirSync(planDir(root), { recursive: true });
   const file = planPath(root);
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(normalize(plan), null, 2) + '\n', 'utf8');
   fs.renameSync(tmp, file);
+  for (const fn of afterSave) { try { fn(root, plan); } catch { /* a view, never the board */ } }
 }
 
 class ConflictError extends Error {
@@ -332,7 +335,7 @@ function upsertChange(plan, input) {
   return c.id;
 }
 
-module.exports = {
+module.exports = { onSave,
   DIR, STATUSES, DAY_STATES, DEFAULT_CATEGORIES,
   planDir, planPath, diffsDir, exists, blank, normalize, load, save, mutate, init,
   nextTaskId, nextChangeId, stats, metrics, stepShort, span, where, normEstimate, TOKENS_PER_LINE, upsertTask, upsertChange, today, ConflictError,

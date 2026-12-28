@@ -208,6 +208,8 @@
       if (flow) flow.updateAuto();
       if (flow && flow.steps) flow.steps.autoChanged();
       if (was && was.running && !a.running) toast(`Steps written for ${a.done.length} task${a.done.length === 1 ? '' : 's'}${a.cost ? ` (≈ $${a.cost.toFixed(2)} of usage)` : ''}${a.failed.length ? `; ${a.failed.length} could not be done` : ''}`);
+      // a Run that waited for the steps goes on now
+      if (was && was.running && !a.running && S.ui.runAfterSteps && flow) { const id = S.ui.runAfterSteps; S.ui.runAfterSteps = null; await load(); flow.runTarget(id, { stepsWritten: true }); }
       if (a.running) autoTimer = setTimeout(checkAuto, 5000);
     } catch { /* the next load tries again */ }
   }
@@ -1219,7 +1221,7 @@
   // the Flow view (ui/flow.js) gets the helpers it shares with the board
   const flow = window.TLFlow ? window.TLFlow({
     S, call, esc, md, trunc, mix, LABEL, MARK, days, stepShort, stepName, hasSteps, unitWord, fdate,
-    toast, fail, reload: () => load(), saveUi, refill, openAttr, fileRow,
+    toast, fail, reload: () => load(), saveUi, refill, openAttr, fileRow, checkAuto, flowAgents: () => (flow ? flow.agents() : {}),
     dialog, head, taskPicks, checked, val,
   }) : null;
 

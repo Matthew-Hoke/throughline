@@ -1242,3 +1242,42 @@ dialog .chat { max-height: 46vh; overflow: auto; }
 .ms-t:hover { border-color: var(--c); }
 .ms-t .ic { flex: none; width: 15px; height: 15px; margin-top: 2px; }
 .ms-t b { flex: none; min-width: 62px; font: 600 11px/1.6 var(--ui); color: var(--muted); }
+
+/* ---- milestone circles: the name is the headline; a Run / Merge badge sits on the circle */
+.fl-day .dl.dl-name { font: 600 min(calc(15px / var(--s)), calc(var(--d) * 0.13)) / 1.15 var(--serif); max-width: 82%; white-space: normal; text-align: center; }
+.fl-day .dl.dl-name + .ds { font: 600 11px/1 var(--mono); letter-spacing: .06em; color: var(--muted); }
+.fl-run { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 999px;
+  font: 600 11px/1 var(--ui); background: var(--accent); color: #FFFFFF; cursor: pointer; white-space: nowrap; box-shadow: 0 0 0 2px var(--bg); }
+.fl-run svg { width: 11px; height: 11px; }
+.fl-run:hover { filter: brightness(1.12); }
+.fl-run.running { background: var(--bay-hi); color: var(--fg); border: 1px solid var(--line-hi); }
+.fl-run.running.has-fail { border-color: var(--bad); color: var(--bad); }
+.fl-run.can-merge { background: var(--ok); }
+.lod-far .fl-run { display: none; }
+/* ---- task history */
+.hist { grid-template-rows: auto minmax(0, 1fr) auto; }
+.hs-list { list-style: none; margin: 0; padding: 0; overflow: auto; min-height: 0; display: grid; gap: 6px; }
+.hs-list li { display: grid; grid-template-columns: 120px 1fr; gap: 2px 10px; padding: 8px 10px; border-radius: 8px; background: #1C1E24; border-left: 3px solid #2D2F35; }
+.hs-list li.hs-own { border-left-color: var(--accent); }
+.hs-list li.hs-done { border-left-color: var(--ok); }
+.hs-list li.hs-failed, .hs-list li.hs-stopped, .hs-list li.hs-rejected, .hs-list li.hs-denied { border-left-color: var(--bad); }
+.hs-who { font: 600 12px/1.3 var(--ui); color: #F4F6F8; }
+.hs-at { grid-column: 1; font: 500 11px/1 var(--ui); color: var(--muted); }
+.hs-text { grid-column: 2; grid-row: 1 / span 2; font: 400 13px/1.45 var(--body); color: #D5D8DF; min-width: 0; overflow-wrap: anywhere; }
+.hs-text code { font: 500 12px/1.4 var(--mono); color: var(--muted); }
+
+/* ---- who is on what: the agents on a card and on a step */
+.fs-agents { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; padding: 2px 7px; border-radius: 999px; font: 600 10px/1.3 var(--ui); color: var(--fg); background: #15181E; border: 1px solid var(--line-hi); white-space: nowrap; }
+.fs-agents > i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.fs-agents.live > i { background: var(--accent-text); animation: fs-pulse 1.4s ease-in-out infinite; }
+.fs-agents.bad > i { background: var(--bad); }
+@keyframes fs-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .fs-agents.live > i { animation: none; } }
+.lod-far .fs-agents { display: none; }
+.sc-agent { display: inline-flex; align-items: center; gap: 5px; padding: 1px 6px; border-radius: 999px; font: 600 10px/1.4 var(--ui); color: var(--muted); border: 1px solid #2D2F35; }
+.sc-agent > i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.sc-agent.st-running > i, .sc-agent.st-sent > i { background: var(--accent-text); }
+.sc-agent.st-running { color: var(--accent-text); border-color: var(--accent); }
+.sc-agent.st-passed > i, .sc-agent.st-merged > i { background: var(--ok); }
+.sc-agent.st-failed > i, .sc-agent.st-stopped > i, .sc-agent.st-rejected > i, .sc-agent.st-denied > i { background: var(--bad); }
+.hs-log { margin: 0; font: 400 11.5px/1.4 var(--mono); color: #B9BCC4; white-space: pre-wrap; max-height: 220px; overflow: auto; background: #111318; padding: 8px; border-radius: 6px; }
