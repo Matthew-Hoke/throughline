@@ -93,7 +93,7 @@ function history(root, task, opts = {}) {
 // a run's target: a milestone by id, or a stage of the plan as "day:<n>" (its tasks are the ones that start there)
 function targetOf(plan, id) {
   const dm = /^day:(\d+)$/.exec(String(id));
-  if (dm) { const d = +dm[1]; const st = (plan.steps || [])[d - 1]; return { id: `day-${d}`, day: d, name: st && (st.name || st.short) ? `${st.short || ''} ${st.name || ''}`.trim() : `Day ${d}` }; }
+  if (dm) { const d = +dm[1]; const st = (plan.steps || [])[d - 1]; return { id: `day-${d}`, stage: d, name: st && (st.name || st.short) ? `${st.short || ''} ${st.name || ''}`.trim() : `Day ${d}` }; }
   return (plan.milestones || []).find(x => x.id === id) || null;
 }
 // a task whose editing steps touch one file between them runs in one branch, step after step
@@ -104,7 +104,7 @@ function stepsShareFiles(t) {
   }
   return false;
 }
-function targetTasks(plan, m) { return m.day ? (plan.tasks || []).filter(t => t.start === m.day && t.status !== 'done') : tasksOf(plan, m.id); }
+function targetTasks(plan, m) { return m.stage ? (plan.tasks || []).filter(t => t.start === m.stage && t.status !== 'done') : tasksOf(plan, m.id); }
 function unstepped(plan, id) { const m = targetOf(plan, id); return m ? targetTasks(plan, m).filter(t => !(t.subtasks || []).length).map(t => t.id) : []; }
 function tasksOf(plan, milestoneId) {
   return (plan.tasks || []).filter(t => t.feeds === milestoneId && t.status !== 'done');
